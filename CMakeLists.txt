@@ -1,0 +1,118 @@
+﻿cmake_minimum_required(VERSION 3.21)
+project(QuirewiseImage VERSION 0.5.0 LANGUAGES C)
+
+# Image provider. The v0.3 image codecs (decode, JPEG 2000, folder and
+# processing helpers) are absorbed into src/v03 and compiled under the
+# qwimage_* namespace; no imported legacy archives remain.
+
+option(QUIREWISE_BUILD_SHARED "Build Quirewise libraries as shared libraries" OFF)
+if(QUIREWISE_BUILD_SHARED)
+    set(QW_LIBRARY_TYPE SHARED)
+else()
+    set(QW_LIBRARY_TYPE STATIC)
+endif()
+
+include(CTest)
+include(GNUInstallDirs)
+
+if(NOT TARGET Quirewise::Core)
+    if(QUIREWISE_CORE_SOURCE_DIR)
+        add_subdirectory("${QUIREWISE_CORE_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/quirewise-core")
+    else()
+        find_package(QuirewiseCore CONFIG REQUIRED)
+    endif()
+endif()
+if(NOT TARGET Quirewise::Base)
+    if(QUIREWISE_BASE_SOURCE_DIR)
+        add_subdirectory("${QUIREWISE_BASE_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/quirewise-base")
+    else()
+        find_package(QuirewiseBase CONFIG REQUIRED)
+    endif()
+endif()
+
+file(GLOB_RECURSE QW_IMAGE_ABSORBED CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/v03/*.c")
+# optional_codec_stubs.c owns the JPEG XL probe; the full parser is not part of
+# the default v0.3 target and would duplicate the symbol.
+list(FILTER QW_IMAGE_ABSORBED EXCLUDE REGEX "jxl_parser\\.c$")
+
+add_library(quirewise_image ${QW_LIBRARY_TYPE}
+    src/image_provider.c
+    src/image_reader.c
+    ${QW_IMAGE_ABSORBED})
+add_library(Quirewise::Image ALIAS quirewise_image)
+set_target_properties(quirewise_image PROPERTIES
+    EXPORT_NAME Image
+    POSITION_INDEPENDENT_CODE ON
+    C_STANDARD 11
+    C_STANDARD_REQUIRED ON)
+target_compile_features(quirewise_image PUBLIC c_std_11)
+target_include_directories(quirewise_image
+    PUBLIC
+        "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>"
+        "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>"
+    PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/src"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/v03/image/src"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/v03/image/src/core"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/v03/image/src/formats/image")
+target_link_libraries(quirewise_image
+    PUBLIC Quirewise::Core
+    PUBLIC Quirewise::Base)
+if(UNIX)
+    target_link_libraries(quirewise_image PRIVATE m)
+endif()
+
+if(MSVC)
+    target_compile_options(quirewise_image PRIVATE /W4)
+else()
+    target_compile_options(quirewise_image PRIVATE -Wall -Wextra -Wpedantic
+        -Wshadow -Wstrict-prototypes -Wmissing-prototypes)
+endif()
+
+if(BUILD_TESTING)
+    function(qw_image_test name source)
+        add_executable(${name} ${source})
+        target_compile_features(${name} PRIVATE c_std_11)
+        target_include_directories(${name} PRIVATE
+            "${CMAKE_CURRENT_SOURCE_DIR}/src/v03/image/src"
+            "${CMAKE_CURRENT_SOURCE_DIR}/src/v03/image/src/core"
+            "${CMAKE_CURRENT_SOURCE_DIR}/src/v03/image/src/formats/image")
+        target_link_libraries(${name} PRIVATE Quirewise::Image)
+        add_test(NAME ${name} COMMAND ${name})
+    endfunction()
+
+    qw_image_test(quirewise_image_test tests/image_test.c)
+    qw_image_test(quirewise_image_compression_migration_test tests/image_compression_migration_test.c)
+    target_compile_definitions(quirewise_image_compression_migration_test PRIVATE
+        QUIREWISE_IMAGE_TIFF_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data/tiff")
+    qw_image_test(quirewise_image_encode_test tests/image_encode_test.c)
+    qw_image_test(quirewise_image_fuzz_smoke tests/image_fuzz_smoke.c)
+    qw_image_test(quirewise_image_jp2_packet_header_test tests/jp2_packet_header_test.c)
+    qw_image_test(quirewise_image_jp2_packed_headers_test tests/jp2_packed_headers_test.c)
+    qw_image_test(quirewise_image_jp2_packet_body_test tests/jp2_packet_body_test.c)
+    qw_image_test(quirewise_image_jp2_packet_progression_test tests/jp2_packet_progression_test.c)
+    qw_image_test(quirewise_image_jp2_tier1_decoder_test tests/jp2_tier1_decoder_test.c)
+    qw_image_test(quirewise_image_jp2_tier1_model_test tests/jp2_tier1_model_test.c)
+    qw_image_test(quirewise_image_jp2_profile_matrix_test tests/jp2_profile_matrix_test.c)
+    target_compile_definitions(quirewise_image_jp2_profile_matrix_test PRIVATE
+        QUIREWISE_IMAGE_JP2_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data/jp2")
+    qw_image_test(quirewise_image_jp2_dwt_test tests/jp2_dwt_test.c)
+    qw_image_test(quirewise_image_jp2_mq_test tests/jp2_mq_test.c)
+    qw_image_test(quirewise_image_webp_animation_test tests/webp_animation_test.c)
+    target_compile_definitions(quirewise_image_webp_animation_test PRIVATE
+        QUIREWISE_IMAGE_WEBP_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data/webp")
+
+    add_executable(quirewise_image_jp2_coverage_fuzzer tests/jp2_coverage_fuzzer.c)
+    target_compile_features(quirewise_image_jp2_coverage_fuzzer PRIVATE c_std_11)
+    target_include_directories(quirewise_image_jp2_coverage_fuzzer PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/v03/image/src"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/v03/image/src/core"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/v03/image/src/formats/image")
+    target_link_libraries(quirewise_image_jp2_coverage_fuzzer PRIVATE Quirewise::Image)
+    add_test(NAME quirewise_image_jp2_coverage_fuzzer
+        COMMAND quirewise_image_jp2_coverage_fuzzer --runs 16
+                "${CMAKE_CURRENT_SOURCE_DIR}/tests/data/jp2/gray53_13x17.jp2")
+endif()
+
+
