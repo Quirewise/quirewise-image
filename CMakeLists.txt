@@ -1,5 +1,5 @@
 ﻿cmake_minimum_required(VERSION 3.21)
-project(QuirewiseImage VERSION 0.5.0 LANGUAGES C)
+project(QuirewiseImage VERSION 0.8.0 LANGUAGES C)
 
 # Image provider. The v0.3 image codecs (decode, JPEG 2000, folder and
 # processing helpers) are absorbed into src/v03 and compiled under the
