@@ -45,6 +45,13 @@ int qwimage_reader_page_count(const void *data, size_t size,
         *out_count = count;
         return QWIMAGE_READER_OK;
     }
+    {
+        int layers = qwimage_psd_layer_count(data, size);
+        if (layers > 0) {
+            *out_count = 1u + (size_t)layers;
+            return QWIMAGE_READER_OK;
+        }
+    }
     *out_count = 1u;
     return QWIMAGE_READER_OK;
 }
@@ -62,7 +69,20 @@ int qwimage_reader_page_png(const void *data, size_t size, size_t index,
         return QWIMAGE_READER_ERR_INVALID_ARGUMENT;
     }
     memset(&page, 0, sizeof(page));
-    if (qwimage_apng_decode_frame(data, size, index, &page) != QW_STATUS_OK) {
+    {
+        int psd_layers = qwimage_psd_layer_count(data, size);
+        if (psd_layers > 0) {
+            int status = index == 0u
+                             ? qwimage_psd_decode_page(data, size, &page)
+                             : qwimage_psd_decode_layer(
+                                   data, size, index - 1u, &page);
+            if (status != QW_STATUS_OK) {
+                memset(&page, 0, sizeof(page));
+            }
+        }
+    }
+    if (page.data == NULL &&
+        qwimage_apng_decode_frame(data, size, index, &page) != QW_STATUS_OK) {
         memset(&page, 0, sizeof(page));
     }
     if (page.data == NULL &&
