@@ -661,6 +661,9 @@ int qwimage_psd_layer_count(const void *data, size_t size)
     if (section_length > SIZE_MAX || (size_t)section_length > size - position) {
         return 0;
     }
+    if (section_length == 0u) {
+        return 0; /* no layer records at all */
+    }
     if (position > size || size - position < (version == 2u ? 8u : 4u)) {
         return 0;
     }
@@ -708,6 +711,9 @@ int qwimage_psd_layer_bounds(const void *data, size_t size, size_t index,
     position += version == 2u ? 8u : 4u;
     if (section_length > SIZE_MAX || (size_t)section_length > size - position) {
         return 0;
+    }
+    if (section_length == 0u) {
+        return 0; /* no layer records at all */
     }
     if (position > size || size - position < (version == 2u ? 8u : 4u)) {
         return 0;
@@ -809,6 +815,9 @@ int qwimage_psd_layer_channel(const void *data, size_t size, size_t layer,
     position += version == 2u ? 8u : 4u;
     if (section_length > SIZE_MAX || (size_t)section_length > size - position) {
         return 0;
+    }
+    if (section_length == 0u) {
+        return 0; /* no layer records at all */
     }
     if (position >= size || size - position < (version == 2u ? 8u : 4u) + 2u) {
         return 0;
