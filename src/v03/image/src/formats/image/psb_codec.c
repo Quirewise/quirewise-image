@@ -978,6 +978,86 @@ int qwimage_psd_decode_channel(const void *data, size_t size, size_t offset,
     return 1;
 }
 
+/* Composites one layer into an RGB24 image of its bounding box, using the
+ * verified channel block decoder for each colour plane. */
+int qwimage_psd_decode_layer(const void *data, size_t size, size_t index,
+                             QwBasePageImage *out_page)
+{
+    int32_t top = 0;
+    int32_t left = 0;
+    int32_t bottom = 0;
+    int32_t right = 0;
+    uint32_t width;
+    uint32_t height;
+    size_t pixel_count;
+    uint8_t *planes[3] = {NULL, NULL, NULL};
+    int have[3] = {0, 0, 0};
+    uint8_t *rgb;
+    size_t slot;
+
+    if (out_page == NULL ||
+        !qwimage_psd_layer_bounds(data, size, index, &top, &left, &bottom,
+                                  &right, NULL)) {
+        return QW_STATUS_ERR_FORMAT;
+    }
+    if (bottom <= top || right <= left) {
+        return QW_STATUS_ERR_FORMAT;
+    }
+    width = (uint32_t)(right - left);
+    height = (uint32_t)(bottom - top);
+    if (!qwimage_dimensions_within_limits(width, height)) {
+        return QW_STATUS_ERR_UNSUPPORTED;
+    }
+    pixel_count = (size_t)width * height;
+    for (slot = 0u; slot < 8u; ++slot) {
+        int16_t id = 0;
+        uint32_t length = 0u;
+        size_t offset = 0u;
+        if (!qwimage_psd_layer_channel(data, size, index, slot, &id, &length,
+                                       &offset)) {
+            break;
+        }
+        if (id < 0 || id > 2 || have[id]) {
+            continue;
+        }
+        planes[id] = (uint8_t *)malloc(pixel_count);
+        if (planes[id] == NULL) {
+            break;
+        }
+        if (qwimage_psd_decode_channel(data, size, offset, length, width,
+                                       height, planes[id])) {
+            have[id] = 1;
+        }
+    }
+    rgb = (uint8_t *)malloc(pixel_count * 3u);
+    if (rgb == NULL) {
+        free(planes[0]);
+        free(planes[1]);
+        free(planes[2]);
+        return QW_STATUS_ERR_OUT_OF_MEMORY;
+    }
+    {
+        size_t pixel;
+        for (pixel = 0u; pixel < pixel_count; ++pixel) {
+            size_t channel;
+            for (channel = 0u; channel < 3u; ++channel) {
+                rgb[pixel * 3u + channel] =
+                    have[channel] ? planes[channel][pixel] : 0u;
+            }
+        }
+    }
+    free(planes[0]);
+    free(planes[1]);
+    free(planes[2]);
+    memset(out_page, 0, sizeof(*out_page));
+    out_page->kind = QW_PAGE_IMAGE_RGB24;
+    out_page->width = width;
+    out_page->height = height;
+    out_page->data = rgb;
+    out_page->size = pixel_count * 3u;
+    return QW_STATUS_OK;
+}
+
 int qwimage_psd_decode_page(const void *data, size_t size, QwBasePageImage *out_page)
 {
     return ps_decode_page(data, size, 1u, out_page);
