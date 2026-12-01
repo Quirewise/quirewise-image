@@ -375,6 +375,9 @@ int qwimage_vips_probe(const void *data, size_t size);
 int qwimage_vips_decode_page(const void *data, size_t size,
                              QwBasePageImage *out_page);
 
+int qwimage_ipl_probe(const void *data, size_t size);
+int qwimage_ipl_decode_page(const void *data, size_t size,
+                            QwBasePageImage *out_page);
 int qwimage_pgx_probe(const void *data, size_t size);
 int qwimage_pgx_decode_page(const void *data, size_t size,
                             QwBasePageImage *out_page);
