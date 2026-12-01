@@ -18,6 +18,7 @@ typedef struct FormatCase {
 
 static const FormatCase format_cases[] = {
     {"psd16_16x16.psd", "rgb16_16x16.rgb24", 16, 16, 0},
+    {"psd-layered.psd", "psd-layered.psd.rgb24", 8, 8, 0},
     {"psb16_16x16.psb", "rgb16_16x16.rgb24", 16, 16, 0},
     {"psd_cmyk_8x8.psd", "psd_cmyk_8x8.psd.rgb24", 8, 8, 0},
     {"psd_cmyk16_16x12.psd", "psd_cmyk16_16x12.psd.rgb24", 16, 12, 1},
