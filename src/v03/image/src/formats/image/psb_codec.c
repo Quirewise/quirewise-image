@@ -902,6 +902,82 @@ int qwimage_psd_layer_channel(const void *data, size_t size, size_t layer,
     return 0;
 }
 
+/* Decodes a channel block: a 2-byte compression tag followed either by raw
+ * rows or by a row-length table and PackBits rows. `out` receives
+ * width*height bytes. Every read is bounds checked against the block. */
+int qwimage_psd_decode_channel(const void *data, size_t size, size_t offset,
+                               size_t length, uint32_t width, uint32_t height,
+                               uint8_t *out)
+{
+    const uint8_t *bytes = (const uint8_t *)data;
+    size_t block_end;
+    uint16_t compression;
+    uint32_t y;
+
+    if (bytes == NULL || out == NULL || width == 0u || height == 0u ||
+        length < 2u || offset > size || length > size - offset) {
+        return 0;
+    }
+    block_end = offset + length;
+    compression = qwimage_read_u16_be(bytes + offset);
+    if (compression == 0u) {
+        if (block_end - (offset + 2u) < (size_t)width * height) {
+            return 0;
+        }
+        memcpy(out, bytes + offset + 2u, (size_t)width * height);
+        return 1;
+    }
+    if (compression != 1u) {
+        return 0;
+    }
+    {
+        size_t table = offset + 2u;
+        size_t rows = table + (size_t)height * 2u;
+        if (rows > block_end) {
+            return 0;
+        }
+        for (y = 0u; y < height; ++y) {
+            size_t row_length = qwimage_read_u16_be(bytes + table + y * 2u);
+            size_t source = rows;
+            size_t produced = 0u;
+            if (row_length > block_end - rows) {
+                return 0;
+            }
+            while (produced < width && source < rows + row_length) {
+                int8_t control = (int8_t)bytes[source++];
+                if (control >= 0) {
+                    size_t count = (size_t)control + 1u;
+                    if (count > rows + row_length - source) {
+                        return 0;
+                    }
+                    while (count-- > 0u) {
+                        if (produced < width) {
+                            out[(size_t)y * width + produced] = bytes[source];
+                        }
+                        produced++;
+                        source++;
+                    }
+                } else if (control != -128) {
+                    size_t count = (size_t)(1 - (int)control);
+                    uint8_t value;
+                    if (source >= rows + row_length) {
+                        return 0;
+                    }
+                    value = bytes[source++];
+                    while (count-- > 0u) {
+                        if (produced < width) {
+                            out[(size_t)y * width + produced] = value;
+                        }
+                        produced++;
+                    }
+                }
+            }
+            rows += row_length;
+        }
+    }
+    return 1;
+}
+
 int qwimage_psd_decode_page(const void *data, size_t size, QwBasePageImage *out_page)
 {
     return ps_decode_page(data, size, 1u, out_page);

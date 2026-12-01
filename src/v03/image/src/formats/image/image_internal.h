@@ -376,6 +376,9 @@ int qwimage_vips_decode_page(const void *data, size_t size,
                              QwBasePageImage *out_page);
 
 int qwimage_psd_layer_count(const void *data, size_t size);
+int qwimage_psd_decode_channel(const void *data, size_t size, size_t offset,
+                               size_t length, uint32_t width, uint32_t height,
+                               uint8_t *out);
 int qwimage_psd_layer_channel(const void *data, size_t size, size_t layer,
                                size_t channel, int16_t *channel_id,
                                uint32_t *byte_length, size_t *data_offset);
