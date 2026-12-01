@@ -769,6 +769,139 @@ int qwimage_psd_layer_bounds(const void *data, size_t size, size_t index,
     return 1;
 }
 
+/* Returns the id, byte length and file offset of one channel of one layer.
+ *
+ * The channel data blocks follow all layer records, in record order. The walk
+ * therefore runs twice: once to find where the data section starts, and once
+ * to add up the block lengths of the channels that precede the requested one. */
+int qwimage_psd_layer_channel(const void *data, size_t size, size_t layer,
+                              size_t channel, int16_t *channel_id,
+                              uint32_t *byte_length, size_t *data_offset)
+{
+    const uint8_t *bytes = (const uint8_t *)data;
+    size_t position;
+    size_t records_start;
+    size_t data_start;
+    uint16_t version;
+    uint64_t section_length;
+    int16_t layer_count;
+    int16_t count;
+    size_t index;
+
+    if (bytes == NULL || size < PSD_PSB_HEADER_SIZE + 4u ||
+        memcmp(bytes, "8BPS", 4u) != 0) {
+        return 0;
+    }
+    version = qwimage_read_u16_be(bytes + 4u);
+    if (version != 1u && version != 2u) {
+        return 0;
+    }
+    position = PSD_PSB_HEADER_SIZE;
+    if (!ps_skip_section(bytes, size, &position, 0) ||
+        !ps_skip_section(bytes, size, &position, 0)) {
+        return 0;
+    }
+    if (position > size || size - position < (version == 2u ? 8u : 4u)) {
+        return 0;
+    }
+    section_length = version == 2u ? qwimage_read_u64_be(bytes + position)
+                                   : qwimage_read_u32_be(bytes + position);
+    position += version == 2u ? 8u : 4u;
+    if (section_length > SIZE_MAX || (size_t)section_length > size - position) {
+        return 0;
+    }
+    if (position >= size || size - position < (version == 2u ? 8u : 4u) + 2u) {
+        return 0;
+    }
+    position += version == 2u ? 8u : 4u; /* layer info length */
+    layer_count = (int16_t)qwimage_read_u16_be(bytes + position);
+    if (layer_count < 0) {
+        layer_count = (int16_t)-layer_count;
+    }
+    position += 2u;
+    records_start = position;
+
+    /* Pass one: skip every record to find the channel data section. */
+    for (index = 0u; index < (size_t)layer_count; ++index) {
+        uint16_t layer_channels;
+        uint32_t extra;
+        if (position > size || size - position < 18u) {
+            return 0;
+        }
+        layer_channels = qwimage_read_u16_be(bytes + position + 16u);
+        if (layer_channels > 64u ||
+            position + 18u + (size_t)layer_channels * 6u > size) {
+            return 0;
+        }
+        position += 18u + (size_t)layer_channels * 6u;
+        if (position > size || size - position < 16u) {
+            return 0;
+        }
+        extra = qwimage_read_u32_be(bytes + position + 12u);
+        position += 16u;
+        if ((size_t)extra > size - position) {
+            return 0;
+        }
+        position += (size_t)extra;
+    }
+    data_start = position;
+
+    /* Pass two: walk the channels in order and stop at the requested one. */
+    position = records_start;
+    for (index = 0u; index < (size_t)layer_count; ++index) {
+        uint16_t layer_channels;
+        uint32_t extra;
+        uint16_t channel_index;
+        if (position > size || size - position < 18u) {
+            return 0;
+        }
+        layer_channels = qwimage_read_u16_be(bytes + position + 16u);
+        for (channel_index = 0u;
+             channel_index < layer_channels &&
+             (data_start - 0u) <= size;
+             ++channel_index) {
+            size_t descriptor =
+                position + 18u + (size_t)channel_index * 6u;
+            int16_t id;
+            uint32_t length;
+            if (descriptor + 6u > size) {
+                return 0;
+            }
+            id = (int16_t)qwimage_read_u16_be(bytes + descriptor);
+            length = qwimage_read_u32_be(bytes + descriptor + 2u);
+            if (index == layer && channel_index == channel) {
+                if (channel_id != NULL) {
+                    *channel_id = id;
+                }
+                if (byte_length != NULL) {
+                    *byte_length = length;
+                }
+                if (data_offset != NULL) {
+                    *data_offset = data_start;
+                }
+                return 1;
+            }
+            if ((size_t)length > size - data_start) {
+                return 0;
+            }
+            data_start += (size_t)length;
+        }
+        position += 18u + (size_t)layer_channels * 6u;
+        if (position > size || size - position < 16u) {
+            return 0;
+        }
+        extra = qwimage_read_u32_be(bytes + position + 12u);
+        position += 16u;
+        if ((size_t)extra > size - position) {
+            return 0;
+        }
+        position += (size_t)extra;
+    }
+    count = layer_count;
+    (void)count;
+    return 0;
+}
+
 int qwimage_psd_decode_page(const void *data, size_t size, QwBasePageImage *out_page)
 {
     return ps_decode_page(data, size, 1u, out_page);
