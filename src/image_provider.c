@@ -38,7 +38,8 @@ static const QwExtension qw_image_extensions[] = {
     {".cal", "cal"}, {".cals", "cal"}, {".vic", "vicar"},
     {".vicar", "vicar"}, {".ff", "ff"}, {".dcx", "dcx"},
     {".apng", "apng"}, {".aai", "aai"}, {".wpg", "wpg"},
-    {".xv", "xv"}, {".cin", "cin"}, {".ipl", "ipl"}, {".pgx", "pgx"},
+    {".palm", "palm"}, {".xv", "xv"}, {".cin", "cin"},
+    {".ipl", "ipl"}, {".pgx", "pgx"},
     {".vips", "vips"},
     {".sf3", "sf3"}, {".art", "art"}, {".pict", "pict"}, {".pct", "pict"},
     {".fl32", "fl32"}};

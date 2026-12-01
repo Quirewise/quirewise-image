@@ -31,7 +31,15 @@ int qwimage_palm_probe(const void *data, size_t size)
         return 0;
     }
     expected_row = ((width + 7u) / 8u + 1u) & ~1u;
-    if (row_bytes != expected_row) return 0;
+    if (row_bytes != expected_row) {
+        /* 4-bit (16 colour) rasters use two pixels per byte. */
+        uint32_t quarter_row = ((width + 1u) / 2u + 1u) & ~1u;
+        if (row_bytes != quarter_row) {
+            return 0;
+        }
+        expected_size = PALM_HEADER_SIZE + (uint64_t)row_bytes * height;
+        return expected_size == size;
+    }
     expected_size = PALM_HEADER_SIZE + (uint64_t)row_bytes * height;
     return expected_size == size;
 }
@@ -62,17 +70,34 @@ int qwimage_palm_decode_page(const void *data, size_t size,
     output_size = pixel_count * 3u;
     rgb = (uint8_t *)malloc(output_size ? output_size : 1u);
     if (rgb == NULL) return QW_STATUS_ERR_OUT_OF_MEMORY;
-    for (y = 0u; y < height; ++y) {
-        const uint8_t *row = bytes + PALM_HEADER_SIZE + (size_t)y * row_bytes;
-        uint32_t x;
-        for (x = 0u; x < width; ++x) {
-            uint8_t black =
-                (uint8_t)((row[x >> 3] >> (7u - (x & 7u))) & 1u);
-            uint8_t gray = black ? 0u : 255u;
-            size_t out = ((size_t)y * width + x) * 3u;
-            rgb[out] = gray;
-            rgb[out + 1u] = gray;
-            rgb[out + 2u] = gray;
+    {
+        /* 1-bit rows are padded to an even byte count; 4-bit rows use two
+         * pixels per byte. */
+        uint32_t one_bit_row = ((width + 7u) / 8u + 1u) & ~1u;
+        int four_bit = row_bytes != one_bit_row;
+        for (y = 0u; y < height; ++y) {
+            const uint8_t *row =
+                bytes + PALM_HEADER_SIZE + (size_t)y * row_bytes;
+            uint32_t x;
+            for (x = 0u; x < width; ++x) {
+                uint8_t gray;
+                if (four_bit) {
+                    uint8_t byte = row[x >> 1];
+                    uint8_t index = (x & 1u) ? (uint8_t)(byte & 0x0Fu)
+                                             : (uint8_t)(byte >> 4);
+                    gray = (uint8_t)(255u - (uint32_t)index * 17u);
+                } else {
+                    uint8_t black =
+                        (uint8_t)((row[x >> 3] >> (7u - (x & 7u))) & 1u);
+                    gray = black ? 0u : 255u;
+                }
+                {
+                    size_t out = ((size_t)y * width + x) * 3u;
+                    rgb[out] = gray;
+                    rgb[out + 1u] = gray;
+                    rgb[out + 2u] = gray;
+                }
+            }
         }
     }
     out_page->data = rgb;
