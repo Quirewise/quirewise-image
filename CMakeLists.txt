@@ -97,6 +97,9 @@ if(BUILD_TESTING)
     qw_image_test(quirewise_image_jp2_profile_matrix_test tests/jp2_profile_matrix_test.c)
     target_compile_definitions(quirewise_image_jp2_profile_matrix_test PRIVATE
         QUIREWISE_IMAGE_JP2_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../quirewise-base/tests/data/jp2")
+    qw_image_test(quirewise_image_exr_dwa_test tests/exr_dwa_test.c)
+    target_compile_definitions(quirewise_image_exr_dwa_test PRIVATE
+        QUIREWISE_EXR_DWA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data/formats")
     qw_image_test(quirewise_image_psd_layers_test tests/psd_layers_test.c)
     target_compile_definitions(quirewise_image_psd_layers_test PRIVATE
         QUIREWISE_PSD_LAYERED="${CMAKE_CURRENT_SOURCE_DIR}/tests/data/formats/psd-layered.psd")
