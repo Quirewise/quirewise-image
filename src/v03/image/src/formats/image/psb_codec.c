@@ -674,6 +674,101 @@ int qwimage_psd_layer_count(const void *data, size_t size)
     }
 }
 
+/* Reads the bounds and channel count of one layer record. The records follow
+ * the layer count: 16 bytes of bounds, a channel count, then one 6-byte
+ * descriptor per channel, the blend fields and the variable extra data. */
+int qwimage_psd_layer_bounds(const void *data, size_t size, size_t index,
+                             int32_t *top, int32_t *left, int32_t *bottom,
+                             int32_t *right, uint16_t *channels)
+{
+    const uint8_t *bytes = (const uint8_t *)data;
+    size_t position;
+    uint16_t version;
+    uint64_t section_length;
+    int16_t count;
+
+    if (bytes == NULL || size < PSD_PSB_HEADER_SIZE + 4u ||
+        memcmp(bytes, "8BPS", 4u) != 0) {
+        return 0;
+    }
+    version = qwimage_read_u16_be(bytes + 4u);
+    if (version != 1u && version != 2u) {
+        return 0;
+    }
+    position = PSD_PSB_HEADER_SIZE;
+    if (!ps_skip_section(bytes, size, &position, 0) ||
+        !ps_skip_section(bytes, size, &position, 0)) {
+        return 0;
+    }
+    if (position > size || size - position < (version == 2u ? 8u : 4u)) {
+        return 0;
+    }
+    section_length = version == 2u ? qwimage_read_u64_be(bytes + position)
+                                   : qwimage_read_u32_be(bytes + position);
+    position += version == 2u ? 8u : 4u;
+    if (section_length > SIZE_MAX || (size_t)section_length > size - position) {
+        return 0;
+    }
+    if (position > size || size - position < (version == 2u ? 8u : 4u)) {
+        return 0;
+    }
+    position += version == 2u ? 8u : 4u; /* layer info length */
+    if (position > size || size - position < 2u) {
+        return 0;
+    }
+    count = (int16_t)qwimage_read_u16_be(bytes + position);
+    if (count < 0) {
+        count = (int16_t)-count;
+    }
+    position += 2u;
+    if (index >= (size_t)count) {
+        return 0;
+    }
+    {
+        size_t layer;
+        for (layer = 0u; layer < index; ++layer) {
+            uint16_t layer_channels;
+            uint32_t extra;
+            if (position > size || size - position < 18u) {
+                return 0;
+            }
+            layer_channels = qwimage_read_u16_be(bytes + position + 16u);
+            if (layer_channels > 64u) {
+                return 0;
+            }
+            position += 18u + (size_t)layer_channels * 6u;
+            if (position > size || size - position < 16u) {
+                return 0;
+            }
+            extra = qwimage_read_u32_be(bytes + position + 12u);
+            position += 16u;
+            if ((size_t)extra > size - position) {
+                return 0;
+            }
+            position += (size_t)extra;
+        }
+    }
+    if (position > size || size - position < 18u) {
+        return 0;
+    }
+    if (top != NULL) {
+        *top = (int32_t)qwimage_read_u32_be(bytes + position);
+    }
+    if (left != NULL) {
+        *left = (int32_t)qwimage_read_u32_be(bytes + position + 4u);
+    }
+    if (bottom != NULL) {
+        *bottom = (int32_t)qwimage_read_u32_be(bytes + position + 8u);
+    }
+    if (right != NULL) {
+        *right = (int32_t)qwimage_read_u32_be(bytes + position + 12u);
+    }
+    if (channels != NULL) {
+        *channels = qwimage_read_u16_be(bytes + position + 16u);
+    }
+    return 1;
+}
+
 int qwimage_psd_decode_page(const void *data, size_t size, QwBasePageImage *out_page)
 {
     return ps_decode_page(data, size, 1u, out_page);
