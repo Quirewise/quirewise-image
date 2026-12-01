@@ -419,6 +419,9 @@ int qwimage_decode_page(const void *data,
     if (qwimage_vips_probe(data, size)) {
         return qwimage_vips_decode_page(data, size, out_page);
     }
+    if (qwimage_cineon_probe(data, size)) {
+        return qwimage_cineon_decode_page(data, size, out_page);
+    }
     if (qwimage_ipl_probe(data, size)) {
         return qwimage_ipl_decode_page(data, size, out_page);
     }
