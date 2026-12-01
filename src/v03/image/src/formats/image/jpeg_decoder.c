@@ -490,7 +490,7 @@ static int jpeg_decode_block_progressive_ac_refine(QwJpegDecoder *d,
 {
     int k = ss;
     int p1 = 1 << al;
-    int m1 = -1 << al;
+    int m1 = -(1 << al);
     if (d->eobrun > 0) {
         --d->eobrun;
         return 0;
@@ -880,6 +880,9 @@ int qwimage_jpeg_decode(const uint8_t *data, size_t size, QwJpegImage *out_image
         int rgb_direct = 0;
         int cmyk = d.ncomp == 4;
         int ycck = cmyk && d.saw_adobe && d.adobe_transform == 2;
+        /* Four-component JPEGs without an Adobe marker (as written by
+         * TIFF compression 7) carry direct CMYK ink values. */
+        int cmyk_direct = cmyk && !d.saw_adobe;
         if (d.ncomp == 3) {
             if (d.saw_adobe) {
                 rgb_direct = d.adobe_transform == 0;
@@ -899,22 +902,40 @@ int qwimage_jpeg_decode(const uint8_t *data, size_t size, QwJpegImage *out_image
                         rows[0][x];
                 } else if (cmyk) {
                     int k = rows[3][x];
-                    int r = rows[0][x];
-                    int g = rows[1][x];
-                    int b = rows[2][x];
+                    int r;
+                    int g;
+                    int b;
                     uint8_t *dst;
                     if (ycck) {
+                        /* YCCK carries YCbCr of the ink values; K is stored
+                         * inverted. Recover ink, then convert to RGB. */
                         int yy = rows[0][x];
                         int cb = rows[1][x] - 128;
                         int cr = rows[2][x] - 128;
-                        r = yy + (int)(1.402 * cr + 0.5);
-                        g = yy - (int)(0.344136 * cb + 0.714136 * cr + 0.5);
-                        b = yy + (int)(1.772 * cb + 0.5);
+                        int c_ink = yy + (int)(1.402 * cr + 0.5);
+                        int m_ink = yy -
+                            (int)(0.344136 * cb + 0.714136 * cr + 0.5);
+                        int y_ink = yy + (int)(1.772 * cb + 0.5);
+                        int k_ink = 255 - k;
+                        if (c_ink < 0) c_ink = 0;
+                        else if (c_ink > 255) c_ink = 255;
+                        if (m_ink < 0) m_ink = 0;
+                        else if (m_ink > 255) m_ink = 255;
+                        if (y_ink < 0) y_ink = 0;
+                        else if (y_ink > 255) y_ink = 255;
+                        r = (255 - c_ink) * (255 - k_ink) / 255;
+                        g = (255 - m_ink) * (255 - k_ink) / 255;
+                        b = (255 - y_ink) * (255 - k_ink) / 255;
+                    } else if (cmyk_direct) {
+                        r = ((255 - rows[0][x]) * (255 - k)) / 255;
+                        g = ((255 - rows[1][x]) * (255 - k)) / 255;
+                        b = ((255 - rows[2][x]) * (255 - k)) / 255;
+                    } else {
+                        /* Plain Adobe CMYK stores inverted samples. */
+                        r = rows[0][x] * k / 255;
+                        g = rows[1][x] * k / 255;
+                        b = rows[2][x] * k / 255;
                     }
-                    /* Adobe CMYK JPEGs store inverted samples. */
-                    r = r * k / 255;
-                    g = g * k / 255;
-                    b = b * k / 255;
                     if (r < 0) r = 0;
                     else if (r > 255) r = 255;
                     if (g < 0) g = 0;

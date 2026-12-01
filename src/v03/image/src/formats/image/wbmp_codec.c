@@ -235,7 +235,7 @@ int qwimage_wbmp_encode_page(const QwBasePageImage *page,
     if (!qwimage_checked_size_mul((size_t)page->width, (size_t)page->height,
                                &pixel_count) ||
         !qwimage_checked_size_mul(pixel_count, source_channels, &source_size) ||
-        source_size > page->size || (size_t)page->width > SIZE_MAX - 7u) {
+        source_size > page->size) {
         return QW_STATUS_ERR_FORMAT;
     }
     row_bytes = ((size_t)page->width + 7u) / 8u;

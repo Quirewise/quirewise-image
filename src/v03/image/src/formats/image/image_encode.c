@@ -15,6 +15,8 @@
 
 #include "quirewise/image/internal/image.h"
 
+#include "encode_prototypes.h"
+
 #include <quirewise/base/compression.h>
 
 #include <stdint.h>
@@ -41,6 +43,22 @@ int qwimage_hdr_encode(const QwImage *image, uint8_t **out_data,
 int qwimage_sgi_encode(const QwImage *image, uint8_t **out_data,
                         size_t *out_size);
 int qwimage_pcx_encode(const QwImage *image, uint8_t **out_data,
+                        size_t *out_size);
+int qwimage_pam_encode(const QwImage *image, uint8_t **out_data,
+                        size_t *out_size);
+int qwimage_mtv_encode(const QwImage *image, uint8_t **out_data,
+                        size_t *out_size);
+int qwimage_avs_encode(const QwImage *image, uint8_t **out_data,
+                        size_t *out_size);
+int qwimage_dds_encode(const QwImage *image, uint8_t **out_data,
+                        size_t *out_size);
+int qwimage_farbfeld_encode(const QwImage *image, uint8_t **out_data,
+                            size_t *out_size);
+int qwimage_aai_encode(const QwImage *image, uint8_t **out_data,
+                       size_t *out_size);
+int qwimage_ras_encode(const QwImage *image, uint8_t **out_data,
+                       size_t *out_size);
+int qwimage_miff_encode(const QwImage *image, uint8_t **out_data,
                         size_t *out_size);
 
 static void encode_write_u16le(uint8_t *out, uint32_t value)
@@ -419,6 +437,22 @@ int qwimage_encode(const QwImage *image, QwImageEncodeFormat format,
         return qwimage_sgi_encode(image, out_data, out_size);
     case QWIMAGE_ENCODE_PCX:
         return qwimage_pcx_encode(image, out_data, out_size);
+    case QWIMAGE_ENCODE_PAM:
+        return qwimage_pam_encode(image, out_data, out_size);
+    case QWIMAGE_ENCODE_MTV:
+        return qwimage_mtv_encode(image, out_data, out_size);
+    case QWIMAGE_ENCODE_AVS:
+        return qwimage_avs_encode(image, out_data, out_size);
+    case QWIMAGE_ENCODE_DDS:
+        return qwimage_dds_encode(image, out_data, out_size);
+    case QWIMAGE_ENCODE_FARBFELD:
+        return qwimage_farbfeld_encode(image, out_data, out_size);
+    case QWIMAGE_ENCODE_AAI:
+        return qwimage_aai_encode(image, out_data, out_size);
+    case QWIMAGE_ENCODE_RAS:
+        return qwimage_ras_encode(image, out_data, out_size);
+    case QWIMAGE_ENCODE_MIFF:
+        return qwimage_miff_encode(image, out_data, out_size);
     default:
         return image_buffer_free_ok(QWIMAGE_ERR_INVALID_ARGUMENT, out_data,
                                     out_size);

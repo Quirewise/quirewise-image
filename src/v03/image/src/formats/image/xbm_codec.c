@@ -350,7 +350,6 @@ static int xbm_array_name_matches(const XbmDimensions *dimensions,
                                   const XbmToken *name)
 {
     const uint8_t *suffix;
-    size_t suffix_length;
     size_t prefix_length;
     if (name->kind != XBM_TOKEN_IDENTIFIER) {
         return 0;
@@ -358,11 +357,9 @@ static int xbm_array_name_matches(const XbmDimensions *dimensions,
     if (name->length >= 5u &&
         memcmp(name->text + name->length - 5u, "_bits", 5u) == 0) {
         suffix = name->text + name->length - 5u;
-        suffix_length = 5u;
     } else if (name->length >= 7u &&
                memcmp(name->text + name->length - 7u, "_bitmap", 7u) == 0) {
         suffix = name->text + name->length - 7u;
-        suffix_length = 7u;
     } else if (dimensions->prefix_length == 0u &&
                (xbm_token_is(name, "bits") || xbm_token_is(name, "bitmap"))) {
         return 1;

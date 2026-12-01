@@ -84,7 +84,15 @@ int main(void)
                                       QWIMAGE_ENCODE_QOI,
                                       QWIMAGE_ENCODE_PPM,
                                       QWIMAGE_ENCODE_SGI,
-                                      QWIMAGE_ENCODE_PCX };
+                                      QWIMAGE_ENCODE_PCX,
+                                      QWIMAGE_ENCODE_PAM,
+                                      QWIMAGE_ENCODE_MTV,
+                                      QWIMAGE_ENCODE_AVS,
+                                      QWIMAGE_ENCODE_DDS,
+                                      QWIMAGE_ENCODE_FARBFELD,
+                                      QWIMAGE_ENCODE_AAI,
+                                      QWIMAGE_ENCODE_RAS,
+                                      QWIMAGE_ENCODE_MIFF };
     size_t index;
 
     memset(&rgb, 0, sizeof(rgb));

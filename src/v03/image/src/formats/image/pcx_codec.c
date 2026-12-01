@@ -183,10 +183,20 @@ int qwimage_pcx_decode_page(const void *data, size_t size, QwBasePageImage *out_
                     palette_index = pcx_sample(row, 0u,
                                                header.bits_per_pixel, x);
                 }
-                if (palette_index >= 16u) goto cleanup;
-                red = palette16[(size_t)palette_index * 3u];
-                green = palette16[(size_t)palette_index * 3u + 1u];
-                blue = palette16[(size_t)palette_index * 3u + 2u];
+                if (header.bits_per_pixel == 1u &&
+                    header.planes == 1u) {
+                    /* Bilevel PCX: ImageMagick writes 0 for white and 1 for
+                     * black, independent of the header's 16-colour table. */
+                    uint8_t gray = palette_index ? 0u : 255u;
+                    red = gray;
+                    green = gray;
+                    blue = gray;
+                } else {
+                    if (palette_index >= 16u) goto cleanup;
+                    red = palette16[(size_t)palette_index * 3u];
+                    green = palette16[(size_t)palette_index * 3u + 1u];
+                    blue = palette16[(size_t)palette_index * 3u + 2u];
+                }
             }
             {
                 size_t output = ((size_t)y * width + x) * 3u;

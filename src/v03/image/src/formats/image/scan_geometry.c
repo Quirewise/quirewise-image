@@ -348,9 +348,10 @@ int qwimage_scan_crop_gray(uint8_t **pixels,
         peeled = 0;
         while (roi_x0 + 1u < roi_x1 && peeled < limit) {
             uint64_t dark = 0;
-            uint32_t y;
-            for (y = roi_y0; y < roi_y1; ++y) {
-                if ((*pixels)[(size_t)y * *width + roi_x0] < threshold) ++dark;
+            uint32_t scan_y;
+            for (scan_y = roi_y0; scan_y < roi_y1; ++scan_y) {
+                if ((*pixels)[(size_t)scan_y * *width + roi_x0] < threshold)
+                    ++dark;
             }
             if (dark * 10u < (uint64_t)(roi_y1 - roi_y0) * 9u) break;
             ++roi_x0;
@@ -359,9 +360,10 @@ int qwimage_scan_crop_gray(uint8_t **pixels,
         peeled = 0;
         while (roi_x0 + 1u < roi_x1 && peeled < limit) {
             uint64_t dark = 0;
-            uint32_t y;
-            for (y = roi_y0; y < roi_y1; ++y) {
-                if ((*pixels)[(size_t)y * *width + roi_x1 - 1u] < threshold) ++dark;
+            uint32_t scan_y;
+            for (scan_y = roi_y0; scan_y < roi_y1; ++scan_y) {
+                if ((*pixels)[(size_t)scan_y * *width + roi_x1 - 1u] < threshold)
+                    ++dark;
             }
             if (dark * 10u < (uint64_t)(roi_y1 - roi_y0) * 9u) break;
             --roi_x1;

@@ -16,6 +16,7 @@ typedef struct QwSgiHeader {
     uint32_t channels;
     uint32_t storage;
     uint32_t colormap;
+    uint32_t sample_bytes;
     size_t pixel_count;
     size_t row_bytes;
     size_t table_count;
@@ -41,13 +42,16 @@ static int sgi_read_header(const void *data, size_t size, QwSgiHeader *header)
     header->height = qwimage_read_u16_be(bytes + 8u);
     header->channels = qwimage_read_u16_be(bytes + 10u);
     header->colormap = qwimage_read_u32_be(bytes + 104u);
+    header->sample_bytes = bytes_per_channel;
 
     if ((header->storage != 0u && header->storage != 1u) ||
-        bytes_per_channel != 1u || dimension < 1u || dimension > 3u ||
+        (bytes_per_channel != 1u && bytes_per_channel != 2u) ||
+        dimension < 1u || dimension > 3u ||
         !header->width || !header->height || !header->channels ||
         header->channels > 4u || (header->colormap != 0u &&
                                   header->colormap != 1u) ||
-        (header->colormap == 1u && header->channels != 1u) ||
+        (header->colormap == 1u &&
+         (header->channels != 1u || bytes_per_channel != 1u)) ||
         (dimension == 1u && (header->height != 1u || header->channels != 1u)) ||
         (dimension == 2u && header->channels != 1u)) {
         return 0;
@@ -59,13 +63,21 @@ static int sgi_read_header(const void *data, size_t size, QwSgiHeader *header)
         return 0;
     }
     header->pixel_count = (size_t)pixels;
-    header->row_bytes = (size_t)header->width;
+    if ((size_t)header->width > SIZE_MAX / header->channels) {
+        return 0;
+    }
+    header->row_bytes = (size_t)header->width * header->sample_bytes;
     header->table_count = (size_t)header->height * header->channels;
 
     if (header->storage == 0u) {
         size_t image_bytes;
-        if (header->pixel_count > SIZE_MAX / header->channels) return 0;
-        image_bytes = header->pixel_count * header->channels;
+        if (header->pixel_count > SIZE_MAX / header->channels ||
+            header->pixel_count * header->channels >
+                SIZE_MAX / header->sample_bytes) {
+            return 0;
+        }
+        image_bytes = header->pixel_count * header->channels *
+                      header->sample_bytes;
         return size == SGI_HEADER_SIZE + image_bytes;
     }
     if (header->table_count > (SIZE_MAX - SGI_HEADER_SIZE) / 8u) return 0;
@@ -144,7 +156,7 @@ static const uint8_t *sgi_get_row(const uint8_t *bytes,
                                  table_count * 4u + table_index * 4u);
         if (offset > size || length > size - offset ||
             !sgi_decode_rle_row(bytes + offset, length, scratch,
-                                header->width)) {
+                                header->row_bytes)) {
             return NULL;
         }
         return scratch;
@@ -185,7 +197,14 @@ int qwimage_sgi_decode_page(const void *data, size_t size, QwBasePageImage *out_
                                              source_y, row_buffer);
             if (!row) goto cleanup;
             for (size_t x = 0u; x < header.width; ++x) {
-                uint8_t value = row[x];
+                uint32_t sample = row[x * header.sample_bytes];
+                uint8_t value;
+                if (header.sample_bytes == 2u) {
+                    sample = (sample << 8u) |
+                             row[x * header.sample_bytes + 1u];
+                    sample = (sample * 255u + 32767u) / 65535u;
+                }
+                value = (uint8_t)sample;
                 if (header.colormap == 1u) {
                     uint8_t r = (uint8_t)(((value & 0x07u) * 255u + 3u) / 7u);
                     uint8_t g = (uint8_t)((((value >> 3) & 0x07u) * 255u + 3u) / 7u);
@@ -211,7 +230,11 @@ int qwimage_sgi_decode_page(const void *data, size_t size, QwBasePageImage *out_
                                                row_buffer);
             if (!alpha) goto cleanup;
             for (size_t x = 0u; x < header.width; ++x) {
-                uint32_t a = alpha[x];
+                uint32_t a = alpha[x * header.sample_bytes];
+                if (header.sample_bytes == 2u) {
+                    a = (a << 8u) | alpha[x * header.sample_bytes + 1u];
+                    a = (a * 255u + 32767u) / 65535u;
+                }
                 for (size_t channel = 0u; channel < 3u; ++channel) {
                     uint32_t c = destination[x * 3u + channel];
                     destination[x * 3u + channel] = (uint8_t)(

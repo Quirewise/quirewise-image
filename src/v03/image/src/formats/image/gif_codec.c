@@ -442,9 +442,32 @@ int qwimage_gif_probe(const void *data, size_t size)
     return gif_signature((const uint8_t *)data, size);
 }
 
-int qwimage_gif_decode_page(const void *data,
-                       size_t size,
-                       QwBasePageImage *out_page)
+static int gif_skip_image_block(const uint8_t *bytes, size_t size,
+                                size_t *position)
+{
+    uint8_t packed;
+    size_t entries;
+    if (*position + 9u > size) return 0;
+    packed = bytes[*position + 8u];
+    *position += 9u;
+    if (packed & 0x80u) {
+        entries = (size_t)1u << ((unsigned)(packed & 0x07u) + 1u);
+        if (entries > (size - *position) / 3u) return 0;
+        *position += entries * 3u;
+    }
+    if (*position + 1u > size) return 0;
+    *position += 1u; /* LZW minimum code size */
+    while (*position < size) {
+        uint8_t length = bytes[(*position)++];
+        if (length == 0u) return 1;
+        if ((size_t)length > size - *position) return 0;
+        *position += length;
+    }
+    return 0;
+}
+
+int qwimage_gif_decode_frame(const void *data, size_t size,
+                             size_t frame_index, QwBasePageImage *out_page)
 {
     const uint8_t *bytes = (const uint8_t *)data;
     const uint8_t *global_palette = NULL;
@@ -484,9 +507,20 @@ int qwimage_gif_decode_page(const void *data,
         }
     }
 
+    {
+        size_t frame = 0u;
     while (position < size) {
         uint8_t marker = bytes[position++];
         if (marker == GIF_IMAGE_SEPARATOR) {
+            if (frame != frame_index) {
+                frame++;
+                control_seen = 0;
+                transparent = 0;
+                if (!gif_skip_image_block(bytes, size, &position)) {
+                    return QW_STATUS_ERR_FORMAT;
+                }
+                continue;
+            }
             return gif_decode_first_image(bytes, size, &position,
                                           global_palette,
                                           global_palette_entries,
@@ -505,5 +539,60 @@ int qwimage_gif_decode_page(const void *data,
         if (marker == GIF_TRAILER) return QW_STATUS_ERR_FORMAT;
         return QW_STATUS_ERR_FORMAT;
     }
+    }
     return QW_STATUS_ERR_FORMAT;
+}
+
+int qwimage_gif_decode_page(const void *data, size_t size,
+                            QwBasePageImage *out_page)
+{
+    return qwimage_gif_decode_frame(data, size, 0u, out_page);
+}
+
+int qwimage_gif_frame_count(const uint8_t *data, size_t size, size_t *out_count)
+{
+    const uint8_t *bytes = data;
+    size_t position = GIF_HEADER_SIZE;
+    size_t count = 0u;
+    uint32_t screen_width;
+    uint32_t screen_height;
+    uint8_t screen_packed;
+    if (!data || !size || !out_count) return QW_STATUS_ERR_INVALID_ARGUMENT;
+    *out_count = 0u;
+    if (!gif_signature(bytes, size) || size < GIF_HEADER_SIZE) {
+        return QW_STATUS_ERR_FORMAT;
+    }
+    screen_width = qwimage_read_u16_le(bytes + 6u);
+    screen_height = qwimage_read_u16_le(bytes + 8u);
+    screen_packed = bytes[10];
+    if (!screen_width || !screen_height) return QW_STATUS_ERR_FORMAT;
+    if (screen_packed & 0x80u) {
+        size_t entries = (size_t)1u << ((unsigned)(screen_packed & 0x07u) + 1u);
+        if (entries > (size - position) / 3u) return QW_STATUS_ERR_FORMAT;
+        position += entries * 3u;
+    }
+    while (position < size) {
+        uint8_t marker = bytes[position++];
+        if (marker == GIF_IMAGE_SEPARATOR) {
+            count++;
+            if (!gif_skip_image_block(bytes, size, &position)) {
+                return QW_STATUS_ERR_FORMAT;
+            }
+            continue;
+        }
+        if (marker == GIF_EXTENSION_INTRODUCER) {
+            int control_seen = 0;
+            int transparent = 0;
+            uint8_t transparent_index = 0;
+            int rc = gif_read_extension(bytes, size, &position, &control_seen,
+                                        &transparent, &transparent_index);
+            if (rc != QW_STATUS_OK) return rc;
+            continue;
+        }
+        if (marker == GIF_TRAILER) break;
+        return QW_STATUS_ERR_FORMAT;
+    }
+    if (count == 0u) return QW_STATUS_ERR_FORMAT;
+    *out_count = count;
+    return QW_STATUS_OK;
 }

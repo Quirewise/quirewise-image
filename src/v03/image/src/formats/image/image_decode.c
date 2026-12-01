@@ -410,8 +410,87 @@ int qwimage_decode_page(const void *data,
     if (qwimage_mng_probe(data, size)) {
         return qwimage_mng_decode_page(data, size, out_page);
     }
+    if (qwimage_jng_probe(data, size)) {
+        return qwimage_jng_decode_page(data, size, out_page);
+    }
+    if (qwimage_sf3_probe(data, size)) {
+        return qwimage_sf3_decode_page(data, size, out_page);
+    }
+    if (qwimage_vips_probe(data, size)) {
+        return qwimage_vips_decode_page(data, size, out_page);
+    }
+    if (qwimage_pgx_probe(data, size)) {
+        return qwimage_pgx_decode_page(data, size, out_page);
+    }
+    if (qwimage_xv_probe(data, size)) {
+        return qwimage_xv_decode_page(data, size, out_page);
+    }
+    if (qwimage_wpg_probe(data, size)) {
+        return qwimage_wpg_decode_page(data, size, out_page);
+    }
+    if (qwimage_aai_probe(data, size)) {
+        return qwimage_aai_decode_page(data, size, out_page);
+    }
+    if (qwimage_fl32_probe(data, size)) {
+        return qwimage_fl32_decode_page(data, size, out_page);
+    }
+    if (qwimage_pict_probe(data, size)) {
+        return qwimage_pict_decode_page(data, size, out_page);
+    }
+    /* ART has no magic number: it is a last-resort, extension-hinted probe. */
+    if (qwimage_apng_probe(data, size)) {
+        return qwimage_apng_decode_frame(data, size, 0u, out_page);
+    }
+    if (qwimage_dcx_probe(data, size)) {
+        return qwimage_dcx_decode_page(data, size, 0u, out_page);
+    }
+    if (qwimage_farbfeld_probe(data, size)) {
+        return qwimage_farbfeld_decode_page(data, size, out_page);
+    }
+    if (qwimage_fits_probe(data, size)) {
+        return qwimage_fits_decode_page(data, size, out_page);
+    }
+    if (qwimage_cals_probe(data, size)) {
+        return qwimage_cals_decode_page(data, size, out_page);
+    }
+    if (qwimage_vicar_probe(data, size)) {
+        return qwimage_vicar_decode_page(data, size, out_page);
+    }
+    if (qwimage_dpx_probe(data, size)) {
+        return qwimage_dpx_decode_page(data, size, out_page);
+    }
+    if (qwimage_avs_probe(data, size)) {
+        return qwimage_avs_decode_page(data, size, out_page);
+    }
+    if (qwimage_mtv_probe(data, size)) {
+        return qwimage_mtv_decode_page(data, size, out_page);
+    }
+    if (qwimage_dib_probe(data, size)) {
+        return qwimage_dib_decode_page(data, size, out_page);
+    }
+    if (qwimage_palm_probe(data, size)) {
+        return qwimage_palm_decode_page(data, size, out_page);
+    }
+    if (qwimage_xwd_probe(data, size)) {
+        return qwimage_xwd_decode_page(data, size, out_page);
+    }
+    if (qwimage_sixel_probe(data, size)) {
+        return qwimage_sixel_decode_page(data, size, out_page);
+    }
+    if (qwimage_txt_probe(data, size)) {
+        return qwimage_txt_decode_page(data, size, out_page);
+    }
     if (qwimage_exr_probe(data, size)) {
         return qwimage_exr_decode_page(data, size, out_page);
+    }
+    if (qwimage_viff_probe(data, size)) {
+        return qwimage_viff_decode_page(data, size, out_page);
+    }
+    if (qwimage_otb_probe(data, size)) {
+        return qwimage_otb_decode_page(data, size, out_page);
+    }
+    if (qwimage_mat_probe(data, size)) {
+        return qwimage_mat_decode_page(data, size, out_page);
     }
     if (qwimage_raw_probe(data, size)) {
         return qwimage_raw_decode_page(data, size, out_page);
@@ -426,12 +505,12 @@ int qwimage_decode_page(const void *data,
         return qwimage_xbm_decode_page(data, size, out_page);
     }
     if (qwimage_ico_probe(data, size)) {
-        return qwimage_icon_decode_page(data, size, QW_ICON_CONTAINER_ICO,
-                                   0u, out_page);
+        return qwimage_icon_decode_best(data, size, QW_ICON_CONTAINER_ICO,
+                                   out_page);
     }
     if (qwimage_cur_probe(data, size)) {
-        return qwimage_icon_decode_page(data, size, QW_ICON_CONTAINER_CUR,
-                                   0u, out_page);
+        return qwimage_icon_decode_best(data, size, QW_ICON_CONTAINER_CUR,
+                                   out_page);
     }
     if (qwimage_tiff_probe(data, size)) {
         return qwimage_tiff_decode_page((const uint8_t *)data, size, 0, out_page);
@@ -441,6 +520,10 @@ int qwimage_decode_page(const void *data,
     }
     if (qwimage_pic_probe(data, size)) {
         return qwimage_pic_decode_page(data, size, out_page);
+    }
+
+    if (qwimage_art_probe(data, size)) {
+        return qwimage_art_decode_page(data, size, out_page);
     }
     if (qwimage_webp_probe(data, size)) {
         QwWebPDocument document = {0};

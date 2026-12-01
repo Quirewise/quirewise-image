@@ -1,4 +1,4 @@
-﻿cmake_minimum_required(VERSION 3.21)
+cmake_minimum_required(VERSION 3.21)
 project(QuirewiseImage VERSION 0.8.0 LANGUAGES C)
 
 # Image provider. The v0.3 image codecs (decode, JPEG 2000, folder and
@@ -39,6 +39,7 @@ list(FILTER QW_IMAGE_ABSORBED EXCLUDE REGEX "jxl_parser\\.c$")
 add_library(quirewise_image ${QW_LIBRARY_TYPE}
     src/image_provider.c
     src/image_reader.c
+    src/image_pages.c
     ${QW_IMAGE_ABSORBED})
 add_library(Quirewise::Image ALIAS quirewise_image)
 set_target_properties(quirewise_image PROPERTIES
@@ -87,18 +88,15 @@ if(BUILD_TESTING)
     target_compile_definitions(quirewise_image_compression_migration_test PRIVATE
         QUIREWISE_IMAGE_TIFF_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data/tiff")
     qw_image_test(quirewise_image_encode_test tests/image_encode_test.c)
+    qw_image_test(quirewise_image_format_matrix_test
+        tests/image_format_matrix_test.c)
+    target_compile_definitions(quirewise_image_format_matrix_test PRIVATE
+        QUIREWISE_IMAGE_FORMAT_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data/formats")
     qw_image_test(quirewise_image_fuzz_smoke tests/image_fuzz_smoke.c)
-    qw_image_test(quirewise_image_jp2_packet_header_test tests/jp2_packet_header_test.c)
-    qw_image_test(quirewise_image_jp2_packed_headers_test tests/jp2_packed_headers_test.c)
-    qw_image_test(quirewise_image_jp2_packet_body_test tests/jp2_packet_body_test.c)
-    qw_image_test(quirewise_image_jp2_packet_progression_test tests/jp2_packet_progression_test.c)
-    qw_image_test(quirewise_image_jp2_tier1_decoder_test tests/jp2_tier1_decoder_test.c)
-    qw_image_test(quirewise_image_jp2_tier1_model_test tests/jp2_tier1_model_test.c)
+    qw_image_test(quirewise_image_malformed_test tests/image_malformed_test.c)
     qw_image_test(quirewise_image_jp2_profile_matrix_test tests/jp2_profile_matrix_test.c)
     target_compile_definitions(quirewise_image_jp2_profile_matrix_test PRIVATE
-        QUIREWISE_IMAGE_JP2_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data/jp2")
-    qw_image_test(quirewise_image_jp2_dwt_test tests/jp2_dwt_test.c)
-    qw_image_test(quirewise_image_jp2_mq_test tests/jp2_mq_test.c)
+        QUIREWISE_IMAGE_JP2_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../quirewise-base/tests/data/jp2")
     qw_image_test(quirewise_image_webp_animation_test tests/webp_animation_test.c)
     target_compile_definitions(quirewise_image_webp_animation_test PRIVATE
         QUIREWISE_IMAGE_WEBP_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data/webp")
@@ -112,7 +110,7 @@ if(BUILD_TESTING)
     target_link_libraries(quirewise_image_jp2_coverage_fuzzer PRIVATE Quirewise::Image)
     add_test(NAME quirewise_image_jp2_coverage_fuzzer
         COMMAND quirewise_image_jp2_coverage_fuzzer --runs 16
-                "${CMAKE_CURRENT_SOURCE_DIR}/tests/data/jp2/gray53_13x17.jp2")
+                "${CMAKE_CURRENT_SOURCE_DIR}/../quirewise-base/tests/data/jp2/gray53_13x17.jp2")
 endif()
 
 

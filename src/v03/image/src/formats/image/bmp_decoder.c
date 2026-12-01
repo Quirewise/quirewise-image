@@ -7,6 +7,8 @@
 
 enum {
     BMP_BI_RGB = 0u,
+    BMP_BI_RLE8 = 1u,
+    BMP_BI_RLE4 = 2u,
     BMP_BI_BITFIELDS = 3u,
     BMP_BI_ALPHABITFIELDS = 6u
 };
@@ -194,8 +196,14 @@ static int bmp_parse_header(const uint8_t *bytes,
         info->top_down = height_signed < 0;
         info->palette_entry_size = 4u;
         if (info->compression != BMP_BI_RGB &&
+            info->compression != BMP_BI_RLE8 &&
+            info->compression != BMP_BI_RLE4 &&
             info->compression != BMP_BI_BITFIELDS &&
             info->compression != BMP_BI_ALPHABITFIELDS) {
+            return QW_STATUS_ERR_UNSUPPORTED;
+        }
+        if ((info->compression == BMP_BI_RLE8 && info->bit_count != 8u) ||
+            (info->compression == BMP_BI_RLE4 && info->bit_count != 4u)) {
             return QW_STATUS_ERR_UNSUPPORTED;
         }
         if ((info->compression == BMP_BI_BITFIELDS ||
@@ -207,8 +215,13 @@ static int bmp_parse_header(const uint8_t *bytes,
             info->compression != BMP_BI_BITFIELDS) {
             return QW_STATUS_ERR_UNSUPPORTED;
         }
-        if (!bmp_load_bitfields(bytes, size, pixel_offset, dib_size,
-                                info->compression, info, &metadata_end)) {
+        if (info->compression == BMP_BI_RLE8 ||
+            info->compression == BMP_BI_RLE4) {
+            /* RLE streams carry no colour masks; the palette follows the DIB. */
+            metadata_end = 14u + (size_t)dib_size;
+        } else if (!bmp_load_bitfields(bytes, size, pixel_offset, dib_size,
+                                       info->compression, info,
+                                       &metadata_end)) {
             return QW_STATUS_ERR_FORMAT;
         }
     }
@@ -247,7 +260,10 @@ static int bmp_parse_header(const uint8_t *bytes,
     row_stride = ((row_bits + 31u) / 32u) * 4u;
     if (!row_stride ||
         !qwimage_checked_size_mul(row_stride, (size_t)info->height, &palette_bytes) ||
-        palette_bytes > size - (size_t)pixel_offset) {
+        (info->compression != BMP_BI_RLE8 &&
+         info->compression != BMP_BI_RLE4 &&
+         palette_bytes > size - (size_t)pixel_offset) ||
+        (size_t)pixel_offset >= size) {
         return QW_STATUS_ERR_FORMAT;
     }
     info->row_stride = row_stride;
@@ -316,6 +332,82 @@ static int bmp_decode_pixel(const QwBmpInfo *info,
     return 1;
 }
 
+/* Decodes BI_RLE8/BI_RLE4 into one palette index per pixel (bottom-up rows). */
+static int bmp_decode_rle(const QwBmpInfo *info, uint8_t *indexes)
+{
+    const uint8_t *data = info->bytes + info->pixel_offset;
+    size_t size = info->size - info->pixel_offset;
+    size_t position = 0u;
+    size_t x = 0u;
+    size_t y = 0u;
+    int rle4 = info->compression == BMP_BI_RLE4;
+
+    while (position < size) {
+        uint8_t count = data[position++];
+        if (count != 0u) {
+            uint8_t value;
+            size_t i;
+            if (position >= size) return 0;
+            value = data[position++];
+            for (i = 0u; i < count; ++i) {
+                uint8_t index = rle4
+                    ? (uint8_t)((i & 1u) ? (value & 0x0Fu) : (value >> 4u))
+                    : value;
+                if (x < info->width && y < info->height) {
+                    indexes[y * (size_t)info->width + x] = index;
+                }
+                x++;
+            }
+            continue;
+        }
+        if (position >= size) return 0;
+        {
+            uint8_t escape = data[position++];
+            if (escape == 0u) {
+                x = 0u;
+                y++;
+            } else if (escape == 1u) {
+                break;
+            } else if (escape == 2u) {
+                if (position + 2u > size) return 0;
+                x += data[position++];
+                y += data[position++];
+            } else {
+                size_t length = escape;
+                size_t i;
+                if (rle4) {
+                    size_t bytes = (length + 1u) / 2u;
+                    if (position + bytes > size) return 0;
+                    for (i = 0u; i < length; ++i) {
+                        uint8_t byte = data[position + i / 2u];
+                        uint8_t index =
+                            (uint8_t)((i & 1u) ? (byte & 0x0Fu)
+                                               : (byte >> 4u));
+                        if (x < info->width && y < info->height) {
+                            indexes[y * (size_t)info->width + x] = index;
+                        }
+                        x++;
+                    }
+                    position += bytes;
+                    if ((bytes & 1u) && position < size) position++;
+                } else {
+                    if (position + length > size) return 0;
+                    for (i = 0u; i < length; ++i) {
+                        uint8_t index = data[position + i];
+                        if (x < info->width && y < info->height) {
+                            indexes[y * (size_t)info->width + x] = index;
+                        }
+                        x++;
+                    }
+                    position += length;
+                    if ((length & 1u) && position < size) position++;
+                }
+            }
+        }
+    }
+    return 1;
+}
+
 int qwimage_bmp_probe(const void *data, size_t size)
 {
     const uint8_t *bytes = (const uint8_t *)data;
@@ -343,6 +435,45 @@ int qwimage_bmp_decode_page(const void *data,
     }
     pixels = (uint8_t *)malloc(output_size ? output_size : 1u);
     if (!pixels) return QW_STATUS_ERR_OUT_OF_MEMORY;
+
+    if (info.compression == BMP_BI_RLE8 || info.compression == BMP_BI_RLE4) {
+        uint8_t *indexes = (uint8_t *)calloc(pixel_count ? pixel_count : 1u, 1u);
+        uint32_t y;
+        if (!indexes) {
+            free(pixels);
+            return QW_STATUS_ERR_OUT_OF_MEMORY;
+        }
+        if (!bmp_decode_rle(&info, indexes)) {
+            free(indexes);
+            free(pixels);
+            return QW_STATUS_ERR_FORMAT;
+        }
+        for (y = 0u; y < info.height; ++y) {
+            uint32_t source_y = info.height - 1u - y;
+            uint8_t *destination = pixels + (size_t)y * info.width * 3u;
+            uint32_t x;
+            for (x = 0u; x < info.width; ++x) {
+                uint8_t index = indexes[(size_t)source_y * info.width + x];
+                const uint8_t *entry;
+                if ((size_t)index >= info.palette_entries) {
+                    free(indexes);
+                    free(pixels);
+                    return QW_STATUS_ERR_FORMAT;
+                }
+                entry = info.palette + (size_t)index * info.palette_entry_size;
+                destination[(size_t)x * 3u] = entry[2];
+                destination[(size_t)x * 3u + 1u] = entry[1];
+                destination[(size_t)x * 3u + 2u] = entry[0];
+            }
+        }
+        free(indexes);
+        out_page->data = pixels;
+        out_page->size = output_size;
+        out_page->kind = QW_PAGE_IMAGE_RGB24;
+        out_page->width = info.width;
+        out_page->height = info.height;
+        return QW_STATUS_OK;
+    }
 
     for (uint32_t y = 0u; y < info.height; ++y) {
         uint32_t source_y = info.top_down ? y : info.height - 1u - y;

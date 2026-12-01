@@ -1,39 +1,46 @@
+#include "quirewise/base/jp2.h"
+
 #include "image_internal.h"
 
-#include <stdint.h>
-#include <string.h>
-
-static const uint8_t qwimage_jp2_signature[12] = {
-    0x00u, 0x00u, 0x00u, 0x0cu, 0x6au, 0x50u, 0x20u, 0x20u,
-    0x0du, 0x0au, 0x87u, 0x0au
-};
-
-static int qwimage_jp2_is_container(const uint8_t *data, size_t size)
-{
-    return data && size >= sizeof(qwimage_jp2_signature) &&
-           memcmp(data, qwimage_jp2_signature, sizeof(qwimage_jp2_signature)) == 0;
-}
+/* The JPEG 2000 decoder lives in the base package; the image package keeps
+ * only this shim so its decode dispatch and DICOM reader can keep using the
+ * qwimage_jp2_* names. */
 
 int qwimage_jp2_probe(const void *data, size_t size)
 {
-    const uint8_t *bytes = (const uint8_t *)data;
-    if (!bytes || size < 4u) return 0;
-    if (size < sizeof(qwimage_jp2_signature) &&
-        memcmp(bytes, qwimage_jp2_signature, size) == 0) {
-        return 1;
-    }
-    return qwimage_jp2_is_container(bytes, size) ||
-           (bytes[0] == 0xffu && bytes[1] == 0x4fu &&
-            bytes[2] == 0xffu && bytes[3] == 0x51u);
+    return qwbase_jp2_probe(data, size);
 }
 
-int qwimage_jp2_decode_page(const void *data, size_t size, QwBasePageImage *out_page)
+int qwimage_jp2_decode_page(const void *data, size_t size,
+                            QwBasePageImage *out_page)
 {
-    const uint8_t *bytes = (const uint8_t *)data;
+    return qwbase_jp2_decode_page(data, size, out_page);
+}
 
-    if (!bytes || !size || !out_page) return QW_STATUS_ERR_INVALID_ARGUMENT;
-    memset(out_page, 0, sizeof(*out_page));
-    if (!qwimage_jp2_probe(bytes, size)) return QW_STATUS_ERR_UNSUPPORTED;
+/* Internal entry points still used by the image package's JP2 fuzzer. */
+int qwbase_jp2_validate_structure(const void *input, size_t size);
+int qwbase_jp2_decode_internal_gray8_reduced(const void *input, size_t size,
+                                             uint8_t resolution_reduction,
+                                             QwBasePageImage *out_page);
+int qwbase_jp2_decode_internal_gray8(const void *input, size_t size,
+                                     QwBasePageImage *out_page);
 
-    return qwimage_jp2_decode_internal_gray8(bytes, size, out_page);
+int qwimage_jp2_validate_structure(const void *data, size_t size)
+{
+    return qwbase_jp2_validate_structure(data, size);
+}
+
+int qwimage_jp2_decode_internal_gray8(const void *data, size_t size,
+                                      QwBasePageImage *out_page)
+{
+    return qwbase_jp2_decode_internal_gray8(data, size, out_page);
+}
+
+int qwimage_jp2_decode_internal_gray8_reduced(const void *data, size_t size,
+                                              uint8_t resolution_reduction,
+                                              QwBasePageImage *out_page)
+{
+    return qwbase_jp2_decode_internal_gray8_reduced(data, size,
+                                                    resolution_reduction,
+                                                    out_page);
 }

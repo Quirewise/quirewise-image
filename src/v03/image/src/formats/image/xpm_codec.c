@@ -1,4 +1,5 @@
 #include "image_internal.h"
+#include "xpm_color_names.h"
 
 #include "quirewise/base/status.h"
 
@@ -275,6 +276,42 @@ static uint32_t xpm_hash_key(const uint8_t *key, size_t size)
     return hash;
 }
 
+static int xpm_lookup_named_color(const uint8_t *value,
+                                  size_t length,
+                                  uint8_t *out_rgb)
+{
+    char key[32];
+    size_t low = 0u;
+    size_t high = qwimage_xpm_named_color_count;
+    size_t i;
+
+    if (length == 0u || length >= sizeof(key)) return 0;
+    for (i = 0u; i < length; ++i) {
+        uint8_t c = value[i];
+        if (c >= 'A' && c <= 'Z') {
+            c = (uint8_t)(c - 'A' + 'a');
+        } else if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9'))) {
+            return 0;
+        }
+        key[i] = (char)c;
+    }
+    key[length] = '\0';
+    while (low < high) {
+        size_t mid = low + (high - low) / 2u;
+        int order = strcmp(key, qwimage_xpm_named_colors[mid].name);
+        if (order == 0) {
+            memcpy(out_rgb, qwimage_xpm_named_colors[mid].rgb, 3u);
+            return 1;
+        }
+        if (order < 0) {
+            high = mid;
+        } else {
+            low = mid + 1u;
+        }
+    }
+    return 0;
+}
+
 static int xpm_parse_color_value(const uint8_t *value,
                                  size_t length,
                                  uint8_t *out_rgb)
@@ -287,7 +324,10 @@ static int xpm_parse_color_value(const uint8_t *value,
         out_rgb[0] = out_rgb[1] = out_rgb[2] = 255u;
         return 1;
     }
-    if (length < 4u || value[0] != '#' || (length - 1u) % 3u != 0u) {
+    if (length == 0u || value[0] != '#') {
+        return xpm_lookup_named_color(value, length, out_rgb);
+    }
+    if (length < 4u || (length - 1u) % 3u != 0u) {
         return 0;
     }
     {

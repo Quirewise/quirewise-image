@@ -68,7 +68,15 @@ typedef enum QwImageEncodeFormat {
     QWIMAGE_ENCODE_GIF,
     QWIMAGE_ENCODE_HDR,
     QWIMAGE_ENCODE_SGI,
-    QWIMAGE_ENCODE_PCX
+    QWIMAGE_ENCODE_PCX,
+    QWIMAGE_ENCODE_PAM,
+    QWIMAGE_ENCODE_MTV,
+    QWIMAGE_ENCODE_AVS,
+    QWIMAGE_ENCODE_DDS,
+    QWIMAGE_ENCODE_FARBFELD,
+    QWIMAGE_ENCODE_AAI,
+    QWIMAGE_ENCODE_RAS,
+    QWIMAGE_ENCODE_MIFF
 } QwImageEncodeFormat;
 
 /*! Return the ABI version compiled into the installed image package. */

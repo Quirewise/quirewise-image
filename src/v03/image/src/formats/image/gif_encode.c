@@ -12,6 +12,8 @@
 
 #include "quirewise/image/internal/image.h"
 
+#include "encode_prototypes.h"
+
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -212,7 +214,6 @@ int qwimage_gif_encode(const QwImage *image, uint8_t **out_data,
     size_t pixel_count;
     size_t pixel;
     size_t offset;
-    size_t index;
 
     if (!image || !image->pixels || !image->width || !image->height ||
         (image->format != QWIMAGE_PIXEL_GRAY8 &&

@@ -10,6 +10,8 @@
 
 #include "quirewise/image/internal/image.h"
 
+#include "encode_prototypes.h"
+
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -349,5 +351,140 @@ int qwimage_pcx_encode(const QwImage *image, uint8_t **out_data,
     free(packed);
     *out_data = data;
     *out_size = offset;
+    return (int)QWIMAGE_OK;
+}
+
+int qwimage_dds_encode(const QwImage *image, uint8_t **out_data,
+                        size_t *out_size)
+{
+    size_t pixel_count;
+    size_t total;
+    uint8_t *data;
+    size_t pixel;
+
+    if (!image || !image->pixels || !image->width || !image->height ||
+        (image->format != QWIMAGE_PIXEL_GRAY8 &&
+         image->format != QWIMAGE_PIXEL_RGB24) ||
+        !out_data || !out_size)
+        return (int)QWIMAGE_ERR_INVALID_ARGUMENT;
+    if (image->width > SIZE_MAX / image->height)
+        return (int)QWIMAGE_ERR_RESOURCE_LIMIT;
+    pixel_count = (size_t)image->width * image->height;
+    if (pixel_count > (SIZE_MAX - 128u) / 3u)
+        return (int)QWIMAGE_ERR_RESOURCE_LIMIT;
+    total = 128u + pixel_count * 3u;
+    data = (uint8_t *)calloc(1u, total);
+    if (!data) return (int)QWIMAGE_ERR_OUT_OF_MEMORY;
+    memcpy(data, "DDS ", 4u);
+    {
+        uint8_t *h = data + 4u;
+        uint32_t flags = 0x100Fu; /* CAPS|HEIGHT|WIDTH|PITCH|PIXELFORMAT */
+        h[0] = 124u;
+        h[4] = (uint8_t)(flags & 0xFFu);
+        h[5] = (uint8_t)((flags >> 8u) & 0xFFu);
+        h[6] = (uint8_t)((flags >> 16u) & 0xFFu);
+        h[7] = (uint8_t)((flags >> 24u) & 0xFFu);
+        h[8] = (uint8_t)(image->height & 0xFFu);
+        h[9] = (uint8_t)((image->height >> 8u) & 0xFFu);
+        h[10] = (uint8_t)((image->height >> 16u) & 0xFFu);
+        h[11] = (uint8_t)((image->height >> 24u) & 0xFFu);
+        h[12] = (uint8_t)(image->width & 0xFFu);
+        h[13] = (uint8_t)((image->width >> 8u) & 0xFFu);
+        h[14] = (uint8_t)((image->width >> 16u) & 0xFFu);
+        h[15] = (uint8_t)((image->width >> 24u) & 0xFFu);
+        {
+            uint32_t pitch = image->width * 3u;
+            h[16] = (uint8_t)(pitch & 0xFFu);
+            h[17] = (uint8_t)((pitch >> 8u) & 0xFFu);
+            h[18] = (uint8_t)((pitch >> 16u) & 0xFFu);
+            h[19] = (uint8_t)((pitch >> 24u) & 0xFFu);
+        }
+        /* DDS_PIXELFORMAT at offset 76 from the magic. */
+        h[72] = 32u; /* dwSize */
+        h[76] = 0x40u; /* DDPF_RGB */
+        h[84] = 24u; /* dwRGBBitCount */
+        h[88] = 0x00u; h[89] = 0x00u; h[90] = 0xFFu; h[91] = 0x00u;
+        h[92] = 0x00u; h[93] = 0xFFu; h[94] = 0x00u; h[95] = 0x00u;
+        h[96] = 0xFFu; h[97] = 0x00u; h[98] = 0x00u; h[99] = 0x00u;
+        h[104] = 0x00u; h[105] = 0x10u; /* DDSCAPS_TEXTURE */
+    }
+    for (pixel = 0u; pixel < pixel_count; ++pixel) {
+        uint8_t red;
+        uint8_t green;
+        uint8_t blue;
+        uint8_t *target = data + 128u + pixel * 3u;
+        if (image->format == QWIMAGE_PIXEL_RGB24) {
+            const uint8_t *source = image->pixels + pixel * 3u;
+            red = source[0];
+            green = source[1];
+            blue = source[2];
+        } else {
+            red = green = blue = image->pixels[pixel];
+        }
+        target[0] = blue;
+        target[1] = green;
+        target[2] = red;
+    }
+    *out_data = data;
+    *out_size = total;
+    return (int)QWIMAGE_OK;
+}
+
+int qwimage_ras_encode(const QwImage *image, uint8_t **out_data,
+                        size_t *out_size)
+{
+    size_t pixel_count;
+    size_t total;
+    uint8_t *data;
+    size_t pixel;
+
+    if (!image || !image->pixels || !image->width || !image->height ||
+        (image->format != QWIMAGE_PIXEL_GRAY8 &&
+         image->format != QWIMAGE_PIXEL_RGB24) ||
+        !out_data || !out_size)
+        return (int)QWIMAGE_ERR_INVALID_ARGUMENT;
+    if (image->width > SIZE_MAX / image->height)
+        return (int)QWIMAGE_ERR_RESOURCE_LIMIT;
+    pixel_count = (size_t)image->width * image->height;
+    if (pixel_count > (SIZE_MAX - 32u) / 3u)
+        return (int)QWIMAGE_ERR_RESOURCE_LIMIT;
+    total = 32u + pixel_count * 3u;
+    data = (uint8_t *)calloc(1u, total);
+    if (!data) return (int)QWIMAGE_ERR_OUT_OF_MEMORY;
+#define RAS_PUT32(offset, value)                                          \
+    do {                                                                  \
+        data[offset] = (uint8_t)(((value) >> 24) & 0xFFu);                \
+        data[(offset) + 1u] = (uint8_t)(((value) >> 16) & 0xFFu);         \
+        data[(offset) + 2u] = (uint8_t)(((value) >> 8) & 0xFFu);          \
+        data[(offset) + 3u] = (uint8_t)((value) & 0xFFu);                 \
+    } while (0)
+    RAS_PUT32(0u, 0x59A66A95u); /* magic */
+    RAS_PUT32(4u, image->width);
+    RAS_PUT32(8u, image->height);
+    RAS_PUT32(12u, 24u); /* depth */
+    RAS_PUT32(16u, (uint32_t)(pixel_count * 3u));
+    RAS_PUT32(20u, 3u); /* RT_FORMAT_RGB */
+    RAS_PUT32(24u, 0u); /* maptype */
+    RAS_PUT32(28u, 0u); /* maplength */
+#undef RAS_PUT32
+    for (pixel = 0u; pixel < pixel_count; ++pixel) {
+        uint8_t red;
+        uint8_t green;
+        uint8_t blue;
+        uint8_t *target = data + 32u + pixel * 3u;
+        if (image->format == QWIMAGE_PIXEL_RGB24) {
+            const uint8_t *source = image->pixels + pixel * 3u;
+            red = source[0];
+            green = source[1];
+            blue = source[2];
+        } else {
+            red = green = blue = image->pixels[pixel];
+        }
+        target[0] = red;
+        target[1] = green;
+        target[2] = blue;
+    }
+    *out_data = data;
+    *out_size = total;
     return (int)QWIMAGE_OK;
 }

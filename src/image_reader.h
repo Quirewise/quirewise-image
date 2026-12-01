@@ -35,7 +35,36 @@ int qwimage_reader_info(const void *data, size_t size, uint32_t *width,
 int qwimage_reader_transcode(const void *data, size_t size, const char *target,
                              uint8_t **out, size_t *out_size);
 
+/* One image placement for the page rasterizer. The rectangle is in points
+ * (device pixels at 1:1). */
+typedef struct QwImageRasterBlock {
+    const uint8_t *data;
+    size_t size;
+    double x0;
+    double y0;
+    double x1;
+    double y1;
+    int rotation; /* clockwise page rotation: 0, 90, 180 or 270 */
+} QwImageRasterBlock;
+
+/* Composites the given image placements onto a white page and encodes it as
+ * `target`. Used when the document has no single image covering the page. */
+int qwimage_reader_raster(const char *target, uint32_t width, uint32_t height,
+                          const QwImageRasterBlock *blocks,
+                          size_t block_count, uint8_t **out,
+                          size_t *out_size);
+
 void qwimage_reader_free_buffer(void *buffer);
+
+/* Number of decodable pages (multi-page TIFF, otherwise 1). */
+int qwimage_reader_page_count(const void *data, size_t size,
+                              size_t *out_count);
+
+/* Encodes one page as PNG. *out is released with
+ * qwimage_reader_free_buffer(). */
+int qwimage_reader_page_png(const void *data, size_t size, size_t index,
+                            uint8_t **out, size_t *out_size,
+                            uint32_t *out_width, uint32_t *out_height);
 
 #ifdef __cplusplus
 }

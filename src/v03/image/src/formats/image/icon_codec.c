@@ -338,6 +338,34 @@ static int icon_decode_dib(const uint8_t *data,
     return QW_STATUS_OK;
 }
 
+int qwimage_icon_decode_best(const void *data,
+                             size_t size,
+                             int kind,
+                             QwBasePageImage *out_page)
+{
+    const uint8_t *bytes = (const uint8_t *)data;
+    size_t count = 0u;
+    size_t best = 0u;
+    size_t best_area = 0u;
+    size_t index;
+
+    if (!data || !out_page || !icon_parse_directory(bytes, size, kind, &count) ||
+        count == 0u) {
+        return QW_STATUS_ERR_FORMAT;
+    }
+    for (index = 0u; index < count; ++index) {
+        QwIconEntry entry;
+        size_t area;
+        if (!icon_get_entry(bytes, size, kind, index, &entry)) continue;
+        area = (size_t)entry.width * (size_t)entry.height;
+        if (area > best_area) {
+            best_area = area;
+            best = index;
+        }
+    }
+    return qwimage_icon_decode_page(data, size, kind, best, out_page);
+}
+
 int qwimage_icon_decode_page(const void *data,
                         size_t size,
                         int kind,

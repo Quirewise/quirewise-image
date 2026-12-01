@@ -12,6 +12,8 @@
 
 #include "quirewise/image/internal/image.h"
 
+#include "encode_prototypes.h"
+
 #include <math.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -421,7 +423,6 @@ int qwimage_jpeg_encode(const QwImage *image, uint8_t **out_data,
     uint8_t quant_luminance[64];
     uint8_t quant_chrominance[64];
     int quality;
-    int scale;
     int index;
     int previous_dc[3] = {0, 0, 0};
     JpegHuffman dc_luminance;

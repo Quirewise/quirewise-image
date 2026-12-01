@@ -1,6 +1,9 @@
 #include "image_internal.h"
+
+#include <math.h>
 #include "../../core/byte_utils.h"
 
+#include "quirewise/base/compression.h"
 #include "quirewise/base/status.h"
 
 #include <stdint.h>
@@ -14,6 +17,9 @@ typedef struct QwPsImageHeader {
     uint32_t width;
     uint32_t height;
     uint32_t channels;
+    uint32_t depth;
+    uint32_t color_mode;
+    uint32_t sample_bytes;
     uint32_t compression;
     size_t pixel_count;
     size_t composite_offset;
@@ -21,6 +27,8 @@ typedef struct QwPsImageHeader {
     size_t row_table_count;
     size_t row_length_size;
     size_t row_data_offset;
+    size_t color_mode_data_offset;
+    size_t color_mode_data_size;
 } QwPsImageHeader;
 
 
@@ -64,16 +72,48 @@ static int ps_read_header(const void *data,
     header->width = qwimage_read_u32_be(bytes + 18u);
     depth = qwimage_read_u16_be(bytes + 22u);
     color_mode = qwimage_read_u16_be(bytes + 24u);
-    if (version != expected_version || header->channels < 3u ||
-        header->channels > 4u ||
-        depth != 8u || color_mode != 3u || !header->width || !header->height) {
+    if (version != expected_version ||
+        (color_mode == 3u
+             ? (header->channels < 3u || header->channels > 4u)
+             : (color_mode == 4u
+                    ? (header->channels < 4u || header->channels > 5u)
+                    : (color_mode == 9u
+                           ? (header->channels < 3u || header->channels > 4u)
+                           : (color_mode == 1u
+                                  ? (header->channels < 1u ||
+                                     header->channels > 2u)
+                                  : (color_mode == 2u
+                                  ? (header->channels != 1u)
+                                  : (color_mode == 0u
+                                         ? (header->channels != 1u ||
+                                            depth != 1u)
+                                         : 1)))))) ||
+        (color_mode != 0u && color_mode != 1u && color_mode != 2u &&
+         color_mode != 3u && color_mode != 4u && color_mode != 9u) ||
+        (color_mode == 2u && header->channels != 1u) ||
+        (color_mode != 0u && depth != 8u && depth != 16u) ||
+        !header->width || !header->height) {
         return 0;
     }
+    header->depth = depth;
+    header->color_mode = color_mode;
+    header->sample_bytes = depth == 1u ? 1u : depth / 8u;
     pixels = (uint64_t)header->width * header->height;
     if (!pixels || pixels > PSD_PSB_MAX_PIXELS || pixels > SIZE_MAX / 3u) return 0;
     header->pixel_count = (size_t)pixels;
+    if (position > size || size - position < 4u) return 0;
+    {
+        uint64_t length = qwimage_read_u32_be(bytes + position);
+        position += 4u;
+        if (length > SIZE_MAX || (size_t)length > size - position) return 0;
+        header->color_mode_data_offset = position;
+        header->color_mode_data_size = (size_t)length;
+        if (color_mode == 2u && header->color_mode_data_size < 768u) {
+            return 0;
+        }
+        position += (size_t)length;
+    }
     if (!ps_skip_section(bytes, size, &position, 0) ||
-        !ps_skip_section(bytes, size, &position, 0) ||
         !ps_skip_section(bytes, size, &position, version == 2u) ||
         position > size || size - position < 2u) {
         return 0;
@@ -83,9 +123,25 @@ static int ps_read_header(const void *data,
     position += 2u;
     if (header->compression == 0u) {
         size_t expected;
-        if (header->pixel_count > SIZE_MAX / header->channels) return 0;
-        expected = header->pixel_count * header->channels;
+        if (header->pixel_count > SIZE_MAX / header->channels ||
+            header->pixel_count * header->channels >
+                SIZE_MAX / header->sample_bytes) {
+            return 0;
+        }
+        if (header->color_mode == 0u) {
+            expected = (size_t)header->height *
+                       (((size_t)header->width + 7u) / 8u) *
+                       header->channels;
+        } else {
+            expected = header->pixel_count * header->channels *
+                       header->sample_bytes;
+        }
         return expected == size - position;
+    }
+    if (header->compression == 2u || header->compression == 3u) {
+        /* Channel data are consecutive self-terminating zlib streams. */
+        header->row_data_offset = position;
+        return 1;
     }
     if (header->compression != 1u ||
         header->height > SIZE_MAX / header->channels) {
@@ -100,7 +156,7 @@ static int ps_read_header(const void *data,
     header->row_table_offset = position;
     header->row_data_offset =
         position + header->row_table_count * header->row_length_size;
-    if (header->row_data_offset > size) return 0;
+if (header->row_data_offset > size) return 0;
     {
         size_t data_position = header->row_data_offset;
         for (size_t i = 0u; i < header->row_table_count; ++i) {
@@ -108,10 +164,15 @@ static int ps_read_header(const void *data,
                                    i * header->row_length_size;
             size_t row_length = header->row_length_size == 2u
                 ? qwimage_read_u16_be(entry) : qwimage_read_u32_be(entry);
-            if (!row_length || (size_t)row_length > size - data_position) return 0;
+            if (!row_length || (size_t)row_length > size - data_position) {
+                return 0;
+            }
             data_position += row_length;
         }
-        return data_position == size;
+        if (data_position != size) {
+            return 0;
+        }
+        return 1;
     }
 }
 
@@ -172,10 +233,13 @@ static int ps_get_row(const uint8_t *bytes,
                       uint8_t *scratch,
                       const uint8_t **out_row)
 {
+    size_t row_bytes = header->color_mode == 0u
+        ? ((size_t)header->width + 7u) / 8u
+        : (size_t)header->width * header->sample_bytes;
     if (header->compression == 0u) {
         size_t row_index = channel * header->height + row;
         *out_row = bytes + header->composite_offset + 2u +
-                   row_index * header->width;
+                   row_index * row_bytes;
         return 1;
     }
     {
@@ -186,12 +250,100 @@ static int ps_get_row(const uint8_t *bytes,
             ? qwimage_read_u16_be(entry) : qwimage_read_u32_be(entry);
         const uint8_t *source = bytes + *data_offset;
         *data_offset += row_length;
-        if (!ps_decode_packbits(source, row_length, scratch, header->width)) {
+        if (!ps_decode_packbits(source, row_length, scratch, row_bytes)) {
             return 0;
         }
         *out_row = scratch;
         return 1;
     }
+}
+
+/* --- Lab (PSD colour mode 9) to sRGB --- */
+
+static uint8_t ps_lab_gamma(double value)
+{
+    if (value <= 0.0) return 0u;
+    if (value >= 1.0) return 255u;
+    if (value <= 0.0031308) {
+        return (uint8_t)(value * 12.92 * 255.0 + 0.5);
+    }
+    return (uint8_t)((1.055 * pow(value, 1.0 / 2.4) - 0.055) * 255.0 + 0.5);
+}
+
+static double ps_lab_inverse(double t)
+{
+    double cube = t * t * t;
+    return cube > 0.008856 ? cube : (t - 16.0 / 116.0) / 7.787;
+}
+
+/* PSD Lab uses the D50 white point; adapt to D65 with Bradford. */
+static void ps_lab_to_rgb(double l, double a, double b, uint8_t out[3])
+{
+    static const double bradford[9] = {
+        0.8951, 0.2664, -0.1614,
+        -0.7502, 1.7135, 0.0367,
+        0.0389, -0.0685, 1.0296
+    };
+    static const double inverse[9] = {
+        0.9869929, -0.1470543, 0.1599627,
+        0.4323053, 0.5183603, 0.0492912,
+        -0.0085287, 0.0400428, 0.9684867
+    };
+    static const double white[3] = {0.9642, 1.0, 0.8249};
+    static const double d65[3] = {0.95047, 1.0, 1.08883};
+    double fy = (l + 16.0) / 116.0;
+    double fx = fy + a / 500.0;
+    double fz = fy - b / 200.0;
+    double xyz[3];
+    double src[3];
+    double dst[3];
+    double cone[3];
+    double scale[3];
+    double x;
+    double y;
+    double z;
+    int row;
+    xyz[0] = white[0] * ps_lab_inverse(fx);
+    xyz[1] = white[1] * ps_lab_inverse(fy);
+    xyz[2] = white[2] * ps_lab_inverse(fz);
+    for (row = 0; row < 3; ++row) {
+        src[row] = bradford[row * 3] * white[0] +
+                   bradford[row * 3 + 1] * white[1] +
+                   bradford[row * 3 + 2] * white[2];
+        dst[row] = bradford[row * 3] * d65[0] +
+                   bradford[row * 3 + 1] * d65[1] +
+                   bradford[row * 3 + 2] * d65[2];
+        cone[row] = bradford[row * 3] * xyz[0] +
+                    bradford[row * 3 + 1] * xyz[1] +
+                    bradford[row * 3 + 2] * xyz[2];
+    }
+    for (row = 0; row < 3; ++row) {
+        scale[row] = src[row] != 0.0 ? dst[row] / src[row] : 1.0;
+        cone[row] *= scale[row];
+    }
+    x = inverse[0] * cone[0] + inverse[1] * cone[1] + inverse[2] * cone[2];
+    y = inverse[3] * cone[0] + inverse[4] * cone[1] + inverse[5] * cone[2];
+    z = inverse[6] * cone[0] + inverse[7] * cone[1] + inverse[8] * cone[2];
+    out[0] = ps_lab_gamma(3.2406 * x - 1.5372 * y - 0.4986 * z);
+    out[1] = ps_lab_gamma(-0.9689 * x + 1.8758 * y + 0.0415 * z);
+    out[2] = ps_lab_gamma(0.0557 * x - 0.2040 * y + 1.0570 * z);
+}
+
+static void ps_indexed_to_rgb(const QwPsImageHeader *header,
+                              const uint8_t *bytes,
+                              uint32_t index,
+                              uint8_t out[3])
+{
+    /* PSD stores the indexed palette as three planes: 256 red, 256 green
+     * and 256 blue entries. */
+    const uint8_t *palette = bytes + header->color_mode_data_offset;
+    if ((size_t)index >= 256u || header->color_mode_data_size < 768u) {
+        out[0] = out[1] = out[2] = 0u;
+        return;
+    }
+    out[0] = palette[index];
+    out[1] = palette[256u + index];
+    out[2] = palette[512u + index];
 }
 
 static int ps_decode_page(const void *data,
@@ -206,7 +358,7 @@ static int ps_decode_page(const void *data,
     size_t output_size;
     size_t rle_data_offset;
     int rc = QW_STATUS_ERR_FORMAT;
-    if (!out_page || !ps_read_header(data, size, version, &header)) {
+if (!out_page || !ps_read_header(data, size, version, &header)) {
         return QW_STATUS_ERR_FORMAT;
     }
     memset(out_page, 0, sizeof(*out_page));
@@ -214,36 +366,254 @@ static int ps_decode_page(const void *data,
     pixels = (uint8_t *)malloc(output_size);
     if (!pixels) return QW_STATUS_ERR_OUT_OF_MEMORY;
     if (header.compression == 1u) {
-        row_buffer = (uint8_t *)malloc(header.width);
+        row_buffer = (uint8_t *)malloc((size_t)header.width *
+                                       header.sample_bytes);
         if (!row_buffer) {
             rc = QW_STATUS_ERR_OUT_OF_MEMORY;
             goto cleanup;
         }
     }
     rle_data_offset = header.row_data_offset;
-    for (size_t channel = 0u; channel < header.channels; ++channel) {
-        for (size_t y = 0u; y < header.height; ++y) {
-            const uint8_t *row;
-            if (!ps_get_row(bytes, &header, channel, y, &rle_data_offset,
-                            row_buffer, &row)) {
+    if (header.compression == 2u || header.compression == 3u) {
+        size_t position = header.row_data_offset;
+        size_t expected = header.pixel_count * header.sample_bytes;
+        uint8_t *channel_data = (uint8_t *)malloc(expected);
+        uint16_t *planes = (uint16_t *)malloc(header.pixel_count *
+                                              (size_t)header.channels *
+                                              sizeof(uint16_t));
+        size_t base_channels =
+            header.color_mode == 4u ? 4u
+            : (header.color_mode == 1u ? 1u : 3u);
+        size_t alpha_channel = header.channels > base_channels
+                                   ? base_channels
+                                   : SIZE_MAX;
+        uint32_t maximum = header.sample_bytes == 2u ? 65535u : 255u;
+        if (channel_data == NULL || planes == NULL) {
+            free(channel_data);
+            free(planes);
+            rc = QW_STATUS_ERR_OUT_OF_MEMORY;
+            goto cleanup;
+        }
+        for (size_t channel = 0u; channel < header.channels; ++channel) {
+            size_t end;
+            int inflated = 0;
+            for (end = position + 2u; end <= size; ++end) {
+                if (end != size && bytes[end] != 0x78u) continue;
+                if (qwbase_compression_inflate_zlib(bytes + position,
+                                                    end - position,
+                                                    channel_data,
+                                                    expected)) {
+                    inflated = 1;
+                    break;
+                }
+            }
+            if (!inflated) {
+                free(channel_data);
+                free(planes);
+                rc = QW_STATUS_ERR_FORMAT;
                 goto cleanup;
             }
-            if (channel < 3u) {
-                for (size_t x = 0u; x < header.width; ++x) {
-                    pixels[(y * header.width + x) * 3u + channel] = row[x];
-                }
-            } else {
-                for (size_t x = 0u; x < header.width; ++x) {
-                    uint32_t alpha = row[x];
-                    for (size_t color = 0u; color < 3u; ++color) {
-                        size_t output = (y * header.width + x) * 3u + color;
-                        pixels[output] = (uint8_t)(
-                            (pixels[output] * alpha + 255u * (255u - alpha) + 127u) /
-                            255u);
+            if (header.compression == 3u) {
+                size_t row_bytes = (size_t)header.width *
+                                   header.sample_bytes;
+                for (size_t row = 0u; row < header.height; ++row) {
+                    uint8_t *line = channel_data + row * row_bytes;
+                    for (size_t i = header.sample_bytes; i < row_bytes; ++i) {
+                        line[i] = (uint8_t)(line[i] + line[i - header.sample_bytes]);
                     }
                 }
             }
+            for (size_t i = 0u; i < header.pixel_count; ++i) {
+                uint32_t sample = channel_data[i * header.sample_bytes];
+                if (header.sample_bytes == 2u) {
+                    sample = (sample << 8u) |
+                             channel_data[i * header.sample_bytes + 1u];
+                }
+                planes[channel * header.pixel_count + i] = (uint16_t)sample;
+            }
+            position = end;
         }
+        free(channel_data);
+        for (size_t pixel = 0u; pixel < header.pixel_count; ++pixel) {
+            uint8_t red;
+            uint8_t green;
+            uint8_t blue;
+            uint8_t alpha = 255u;
+            if (header.color_mode == 2u) {
+                uint8_t rgb[3];
+                ps_indexed_to_rgb(&header, bytes, planes[pixel], rgb);
+                red = rgb[0];
+                green = rgb[1];
+                blue = rgb[2];
+            } else if (header.color_mode == 0u) {
+                /* Bitmap mode stores 1 = black and 0 = white. */
+                uint8_t gray = planes[pixel] ? 0u : 255u;
+                red = green = blue = gray;
+            } else if (header.color_mode == 1u) {
+                uint8_t gray = (uint8_t)((planes[pixel] * 255u + maximum / 2u) /
+                                         maximum);
+                red = green = blue = gray;
+            } else if (header.color_mode == 9u) {
+                double l = (double)planes[pixel] * 100.0 / (double)maximum;
+                double a_value =
+                    (double)planes[header.pixel_count + pixel] * 255.0 /
+                        (double)maximum - 128.0;
+                double b_value =
+                    (double)planes[2u * header.pixel_count + pixel] * 255.0 /
+                        (double)maximum - 128.0;
+                uint8_t rgb[3];
+                ps_lab_to_rgb(l, a_value, b_value, rgb);
+                red = rgb[0];
+                green = rgb[1];
+                blue = rgb[2];
+            } else if (header.color_mode == 4u) {
+                double r = (double)planes[pixel] / (double)maximum;
+                double g = (double)planes[header.pixel_count + pixel] /
+                           (double)maximum;
+                double bl = (double)planes[2u * header.pixel_count + pixel] /
+                            (double)maximum;
+                uint8_t sample = (uint8_t)(r * 255.0 + 0.5);
+                uint8_t sample_g = (uint8_t)(g * 255.0 + 0.5);
+                uint8_t sample_b = (uint8_t)(bl * 255.0 + 0.5);
+                red = sample;
+                green = sample_g;
+                blue = sample_b;
+            } else {
+                red = (uint8_t)((planes[pixel] * 255u + maximum / 2u) /
+                                maximum);
+                green = (uint8_t)((planes[header.pixel_count + pixel] * 255u +
+                                   maximum / 2u) / maximum);
+                blue = (uint8_t)((planes[2u * header.pixel_count + pixel] *
+                                      255u + maximum / 2u) /
+                                 maximum);
+            }
+            if (alpha_channel != SIZE_MAX) {
+                alpha = (uint8_t)((planes[alpha_channel * header.pixel_count +
+                                          pixel] * 255u + maximum / 2u) /
+                                  maximum);
+            }
+            if (alpha != 255u) {
+                red = (uint8_t)((red * alpha + 255u * (255u - alpha)) / 255u);
+                green = (uint8_t)((green * alpha + 255u * (255u - alpha)) /
+                                  255u);
+                blue = (uint8_t)((blue * alpha + 255u * (255u - alpha)) /
+                                 255u);
+            }
+            pixels[pixel * 3u] = red;
+            pixels[pixel * 3u + 1u] = green;
+            pixels[pixel * 3u + 2u] = blue;
+        }
+        free(planes);
+        out_page->data = pixels;
+        out_page->size = output_size;
+        out_page->kind = QW_PAGE_IMAGE_RGB24;
+        out_page->width = header.width;
+        out_page->height = header.height;
+        return QW_STATUS_OK;
+    }
+    {
+        uint16_t *planes = (uint16_t *)malloc(header.pixel_count *
+                                              (size_t)header.channels *
+                                              sizeof(uint16_t));
+        size_t base_channels =
+            header.color_mode == 4u ? 4u
+            : (header.color_mode == 1u ? 1u : 3u);
+        size_t alpha_channel = header.channels > base_channels
+                                   ? base_channels
+                                   : SIZE_MAX;
+        uint32_t maximum = header.sample_bytes == 2u ? 65535u : 255u;
+        if (!planes) {
+            rc = QW_STATUS_ERR_OUT_OF_MEMORY;
+            goto cleanup;
+        }
+        for (size_t channel = 0u; channel < header.channels; ++channel) {
+            for (size_t y = 0u; y < header.height; ++y) {
+                const uint8_t *row;
+                if (!ps_get_row(bytes, &header, channel, y, &rle_data_offset,
+                                row_buffer, &row)) {
+                    free(planes);
+                    goto cleanup;
+                }
+                for (size_t x = 0u; x < header.width; ++x) {
+                    uint32_t sample;
+                    if (header.color_mode == 0u) {
+                        sample = (row[x >> 3] >> (7u - (x & 7u))) & 1u;
+                    } else {
+                        sample = row[x * header.sample_bytes];
+                        if (header.sample_bytes == 2u) {
+                            sample = (sample << 8u) |
+                                     row[x * header.sample_bytes + 1u];
+                        }
+                    }
+                    planes[channel * header.pixel_count +
+                           y * header.width + x] = (uint16_t)sample;
+                }
+            }
+        }
+        for (size_t pixel = 0u; pixel < header.pixel_count; ++pixel) {
+            uint8_t red;
+            uint8_t green;
+            uint8_t blue;
+            uint8_t alpha = 255u;
+            if (header.color_mode == 0u) {
+                /* Bitmap mode: 0 bits are white, 1 bits are black. */
+                uint8_t gray = planes[pixel] ? 0u : 255u;
+                red = green = blue = gray;
+            } else if (header.color_mode == 2u) {
+                uint8_t rgb[3];
+                ps_indexed_to_rgb(&header, bytes, planes[pixel], rgb);
+                red = rgb[0];
+                green = rgb[1];
+                blue = rgb[2];
+            } else if (header.color_mode == 1u) {
+                uint8_t gray = (uint8_t)((planes[pixel] * 255u + maximum / 2u) /
+                                         maximum);
+                red = green = blue = gray;
+            } else if (header.color_mode == 9u) {
+                double l = (double)planes[pixel] * 100.0 / (double)maximum;
+                double a_value =
+                    (double)planes[header.pixel_count + pixel] * 255.0 /
+                        (double)maximum - 128.0;
+                double b_value =
+                    (double)planes[2u * header.pixel_count + pixel] * 255.0 /
+                        (double)maximum - 128.0;
+                uint8_t lab_rgb[3];
+                ps_lab_to_rgb(l, a_value, b_value, lab_rgb);
+                red = lab_rgb[0];
+                green = lab_rgb[1];
+                blue = lab_rgb[2];
+            } else if (header.color_mode == 4u) {
+                /* Photoshop stores CMYK samples inverted (255 = no ink). */
+                uint32_t cyan = (planes[pixel] * 255u + maximum / 2u) / maximum;
+                uint32_t magenta = (planes[header.pixel_count + pixel] * 255u +
+                                    maximum / 2u) / maximum;
+                uint32_t yellow = (planes[2u * header.pixel_count + pixel] *
+                                       255u + maximum / 2u) / maximum;
+                uint32_t black = (planes[3u * header.pixel_count + pixel] *
+                                      255u + maximum / 2u) / maximum;
+                red = (uint8_t)((cyan * black) / 255u);
+                green = (uint8_t)((magenta * black) / 255u);
+                blue = (uint8_t)((yellow * black) / 255u);
+            } else {
+                red = (uint8_t)((planes[pixel] * 255u + maximum / 2u) / maximum);
+                green = (uint8_t)((planes[header.pixel_count + pixel] * 255u +
+                                   maximum / 2u) / maximum);
+                blue = (uint8_t)((planes[2u * header.pixel_count + pixel] * 255u +
+                                  maximum / 2u) / maximum);
+            }
+            if (alpha_channel != SIZE_MAX) {
+                alpha = (uint8_t)((planes[alpha_channel * header.pixel_count +
+                                          pixel] * 255u + maximum / 2u) /
+                                  maximum);
+            }
+            pixels[pixel * 3u] =
+                (uint8_t)((red * alpha + 255u * (255u - alpha) + 127u) / 255u);
+            pixels[pixel * 3u + 1u] =
+                (uint8_t)((green * alpha + 255u * (255u - alpha) + 127u) / 255u);
+            pixels[pixel * 3u + 2u] =
+                (uint8_t)((blue * alpha + 255u * (255u - alpha) + 127u) / 255u);
+        }
+        free(planes);
     }
     free(row_buffer);
     out_page->data = pixels;

@@ -296,6 +296,7 @@ static int pnm_decode_page_internal(const void *data, size_t size,
     int has_alpha = 0;
     int gray = 0;
     int tuple_supported = 1;
+    int is_cmyk = 0;
     uint8_t *pixels = NULL;
     int rc = QW_STATUS_ERR_FORMAT;
 
@@ -332,6 +333,11 @@ static int pnm_decode_page_internal(const void *data, size_t size,
         } else {
             return QW_STATUS_ERR_UNSUPPORTED;
         }
+        if (source_depth == 4u && pam.has_tuple &&
+            strcmp(pam.tuple, "CMYK") == 0) {
+            is_cmyk = 1;
+            has_alpha = 0;
+        }
         if (pam.has_tuple) {
             tuple_supported =
                 ((strcmp(pam.tuple, "BLACKANDWHITE") == 0 && source_depth == 1u && maxval == 1u) ||
@@ -339,6 +345,7 @@ static int pnm_decode_page_internal(const void *data, size_t size,
                  (strcmp(pam.tuple, "BLACKANDWHITE_ALPHA") == 0 && source_depth == 2u && maxval == 1u) ||
                  (strcmp(pam.tuple, "GRAYSCALE_ALPHA") == 0 && source_depth == 2u) ||
                  (strcmp(pam.tuple, "RGB") == 0 && source_depth == 3u) ||
+                 (strcmp(pam.tuple, "CMYK") == 0 && source_depth == 4u) ||
                  (strcmp(pam.tuple, "RGB_ALPHA") == 0 && source_depth == 4u));
         }
     } else {
@@ -412,7 +419,7 @@ static int pnm_decode_page_internal(const void *data, size_t size,
         reader.position = size;
     } else {
         for (size_t pixel = 0; pixel < pixel_count; ++pixel) {
-            uint32_t color[3] = {0, 0, 0};
+            uint32_t color[4] = {0, 0, 0, 0};
             uint32_t alpha = maxval;
             for (uint32_t channel = 0; channel < source_depth; ++channel) {
                 uint32_t sample;
@@ -445,6 +452,17 @@ static int pnm_decode_page_internal(const void *data, size_t size,
                                          maxval / 2u) / maxval);
                 }
                 pixels[pixel] = pnm_scale_sample(sample, maxval);
+            } else if (is_cmyk) {
+                uint64_t k = color[3];
+                for (size_t channel = 0; channel < 3u; ++channel) {
+                    uint64_t ink = color[channel];
+                    uint64_t value =
+                        ((uint64_t)(maxval - ink) * (uint64_t)(maxval - k) +
+                         maxval / 2u) /
+                        maxval;
+                    pixels[pixel * 3u + channel] =
+                        pnm_scale_sample((uint32_t)value, maxval);
+                }
             } else {
                 for (size_t channel = 0; channel < 3u; ++channel) {
                     uint32_t sample = color[channel];

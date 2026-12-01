@@ -14,6 +14,8 @@
 
 #include "quirewise/image/internal/image.h"
 
+#include "encode_prototypes.h"
+
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
