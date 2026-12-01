@@ -16,7 +16,7 @@ static const char *const qw_image_formats[] = {
     "psb", "miff", "exr", "jng", "fits", "cal", "vicar", "dpx",
     "avs", "mtv", "dib", "palm", "xwd", "sixel", "imtxt", "viff", "otb",
     "mat", "ff", "dcx", "apng", "aai", "wpg", "xv", "cin", "ipl",
-    "pgx",
+    "pgx", "pdb",
     "vips",
     "sf3", "art", "pict", "fl32"};
 
@@ -38,7 +38,7 @@ static const QwExtension qw_image_extensions[] = {
     {".cal", "cal"}, {".cals", "cal"}, {".vic", "vicar"},
     {".vicar", "vicar"}, {".ff", "ff"}, {".dcx", "dcx"},
     {".apng", "apng"}, {".aai", "aai"}, {".wpg", "wpg"},
-    {".palm", "palm"}, {".xv", "xv"}, {".cin", "cin"},
+    {".palm", "palm"}, {".pdb", "pdb"}, {".xv", "xv"}, {".cin", "cin"},
     {".ipl", "ipl"}, {".pgx", "pgx"},
     {".vips", "vips"},
     {".sf3", "sf3"}, {".art", "art"}, {".pict", "pict"}, {".pct", "pict"},
@@ -59,6 +59,8 @@ static const uint8_t qw_magic_xv[] = {0xABu, 0x01u};
 static const uint8_t qw_magic_pgx[] = {'P', 'G', ' '};
 static const uint8_t qw_magic_ipl[] = {'i', 'i', 'i', 'i'};
 static const uint8_t qw_magic_cin[] = {0x80u, 0x2Au, 0x5Fu, 0xD7u};
+/* vIMG records sit at offset 60, so the magic probe matches there. */
+static const uint8_t qw_magic_pdb[] = {'v', 'I', 'M', 'G'};
 static const uint8_t qw_magic_vips[] = {0x08u, 0xF2u, 0xA6u, 0xB6u};
 static const uint8_t qw_magic_sf3[] = {0x81u, 'S', 'F', '3', 0x00u, 0xE0u,
                                        0xD0u, 0x0Du, 0x0Au, 0x0Au, 0x03u};
@@ -145,6 +147,7 @@ static const QwMagic qw_image_magic[] = {
     {qw_magic_wpg, sizeof(qw_magic_wpg), 0, "wpg", 97},
     {qw_magic_xv, sizeof(qw_magic_xv), 0, "xv", 98},
     {qw_magic_cin, sizeof(qw_magic_cin), 0, "cin", 98},
+    {qw_magic_pdb, sizeof(qw_magic_pdb), 0, "pdb", 97},
     {qw_magic_ipl, sizeof(qw_magic_ipl), 0, "ipl", 99},
     {qw_magic_pgx, sizeof(qw_magic_pgx), 0, "pgx", 99},
     {qw_magic_vips, sizeof(qw_magic_vips), 0, "vips", 100},
@@ -234,6 +237,9 @@ static const char *qw_image_mime(const char *format) {
     }
     if (strcmp(format, "xv") == 0) {
         return "image/x-xv";
+    }
+    if (strcmp(format, "pdb") == 0) {
+        return "image/x-pdb";
     }
     if (strcmp(format, "cin") == 0) {
         return "image/x-cineon";
