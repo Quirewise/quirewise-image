@@ -629,6 +629,51 @@ cleanup:
     return rc;
 }
 
+/* Counts the layer records in the layer-and-mask section. The section is
+ * skipped by the decoder, so this walks it separately: colour mode data,
+ * image resources, then the layer info length and the signed layer count. */
+int qwimage_psd_layer_count(const void *data, size_t size)
+{
+    const uint8_t *bytes = (const uint8_t *)data;
+    size_t position;
+    uint16_t version;
+    uint64_t section_length;
+
+    if (bytes == NULL || size < PSD_PSB_HEADER_SIZE + 4u ||
+        memcmp(bytes, "8BPS", 4u) != 0) {
+        return 0;
+    }
+    version = qwimage_read_u16_be(bytes + 4u);
+    if (version != 1u && version != 2u) {
+        return 0;
+    }
+    position = PSD_PSB_HEADER_SIZE;
+    if (!ps_skip_section(bytes, size, &position, 0) ||
+        !ps_skip_section(bytes, size, &position, 0)) {
+        return 0;
+    }
+    if (position > size || size - position < (version == 2u ? 8u : 4u)) {
+        return 0;
+    }
+    section_length = version == 2u ? qwimage_read_u64_be(bytes + position)
+                                   : qwimage_read_u32_be(bytes + position);
+    position += version == 2u ? 8u : 4u;
+    if (section_length > SIZE_MAX || (size_t)section_length > size - position) {
+        return 0;
+    }
+    if (position > size || size - position < (version == 2u ? 8u : 4u)) {
+        return 0;
+    }
+    position += version == 2u ? 8u : 4u; /* layer info length */
+    if (position > size || size - position < 2u) {
+        return 0;
+    }
+    {
+        int16_t count = (int16_t)qwimage_read_u16_be(bytes + position);
+        return count < 0 ? -count : count;
+    }
+}
+
 int qwimage_psd_decode_page(const void *data, size_t size, QwBasePageImage *out_page)
 {
     return ps_decode_page(data, size, 1u, out_page);

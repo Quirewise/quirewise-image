@@ -375,6 +375,7 @@ int qwimage_vips_probe(const void *data, size_t size);
 int qwimage_vips_decode_page(const void *data, size_t size,
                              QwBasePageImage *out_page);
 
+int qwimage_psd_layer_count(const void *data, size_t size);
 int qwimage_cineon_probe(const void *data, size_t size);
 int qwimage_cineon_decode_page(const void *data, size_t size,
                                QwBasePageImage *out_page);
