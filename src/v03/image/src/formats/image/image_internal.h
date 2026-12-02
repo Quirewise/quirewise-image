@@ -478,6 +478,19 @@ int qwimage_exr_piz_decompress(const uint8_t *source,
                                uint8_t *destination, size_t width,
                                size_t lines, size_t channel_count,
                                size_t sample_bytes);
+typedef struct QwExrDwaChannel {
+    const char *name;
+    uint32_t type; /* 1 = HALF, 2 = FLOAT */
+    uint8_t p_linear;
+} QwExrDwaChannel;
+int qwimage_exr_dwa_decompress(const uint8_t *source,
+                               size_t source_size,
+                               uint8_t *destination,
+                               size_t destination_size,
+                               uint32_t width,
+                               uint32_t lines,
+                               const QwExrDwaChannel *channels,
+                               size_t channel_count);
 int qwimage_exr_probe(const void *data, size_t size);
 int qwimage_exr_decode_page(const void *data, size_t size, QwBasePageImage *out_page);
 int qwimage_jp2_probe(const void *data, size_t size);

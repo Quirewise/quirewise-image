@@ -9,8 +9,11 @@ X Window Dumps (XWD) and DEC SIXEL graphics. PSD/PSB decode both 8-bit and 16-bi
 8-bit and 16-bit samples; 16-bit is reduced to 8-bit per channel
 with rounding. XPM resolves the X11 colour names ImageMagick writes; MIFF
 decodes 8-bit and 16-bit samples. EXR decodes HALF and FLOAT scanline images
-with NONE, RLE, ZIPS, ZIP, PIZ, PXR24 and B44/B44A compression, including
-the delta/reorder predictor; only DWAA/DWAB are rejected. BMP covers BI_RGB, BI_BITFIELDS and
+with NONE, RLE, ZIPS, ZIP, PIZ, PXR24, B44/B44A and DWAA/DWAB compression,
+including the delta/reorder predictor; the DWA path covers the chunk header and
+channel rules, the static Huffman AC stream (with its run-length escape), the
+zlib DC/RLE/unknown streams, the 8x8 DCT and the 709 colour transform. BMP
+covers BI_RGB, BI_BITFIELDS and
 BI_RLE8/BI_RLE4 streams; HDR covers both RLE and flat RGBE scanlines and
 converts through the Radiance +0.5 mantissa rule with a 2.2 display
 gamma; FITS decodes 2-D primary HDUs with BITPIX 8/16/32/64 and IEEE

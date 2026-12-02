@@ -16,10 +16,10 @@
 #define EXR_CHANNEL_LIMIT 4u
 
 /* OpenEXR compression codes: 0 NONE, 1 RLE, 2 ZIPS, 3 ZIP, 4 PIZ,
- * 5 PXR24,
- * 6/7 B44/B44A.
- * DWA is rejected. RLE and ZIP blocks share the same
- * predict/reorder stage; B44 blocks decode 4x4 half-float groups. */
+ * 5 PXR24, 6/7 B44/B44A, 8/9 DWAA/DWAB.
+ * RLE and ZIP blocks share the same
+ * predict/reorder stage; B44 blocks decode 4x4 half-float groups.  DWA blocks
+ * are decoded by exr_dwa.c. */
 #define EXR_COMPRESSION_NONE 0u
 #define EXR_COMPRESSION_RLE 1u
 #define EXR_COMPRESSION_ZIPS 2u
@@ -28,6 +28,8 @@
 #define EXR_COMPRESSION_PXR24 5u
 #define EXR_COMPRESSION_B44 6u
 #define EXR_COMPRESSION_B44A 7u
+#define EXR_COMPRESSION_DWAA 8u
+#define EXR_COMPRESSION_DWAB 9u
 
 typedef struct QwExrInfo {
     uint32_t width;
@@ -39,6 +41,8 @@ typedef struct QwExrInfo {
     uint32_t channel_count;
     uint32_t sample_bytes;
     int8_t channel_output[EXR_CHANNEL_LIMIT]; /* R=0 G=1 B=2, -1 ignore */
+    char channel_name[EXR_CHANNEL_LIMIT][64];
+    uint8_t channel_p_linear[EXR_CHANNEL_LIMIT];
     size_t pixel_count;
     size_t header_end;
     size_t chunk_count;
@@ -89,6 +93,8 @@ static int exr_parse_channels(const uint8_t *bytes,
         uint32_t type;
         uint32_t x_sampling;
         uint32_t y_sampling;
+        uint8_t p_linear;
+        size_t name_length;
         if (channel_count >= EXR_CHANNEL_LIMIT) return 0;
         if (!exr_read_cstring(bytes, end, &position, name, sizeof(name)) ||
             end - position < 16u) return 0;
@@ -98,6 +104,7 @@ static int exr_parse_channels(const uint8_t *bytes,
             bytes[position + 2u] != 0u || bytes[position + 3u] != 0u) {
             return 0;
         }
+        p_linear = bytes[position];
         position += 4u;
         x_sampling = qwimage_read_u32_le(bytes + position);
         y_sampling = qwimage_read_u32_le(bytes + position + 4u);
@@ -110,6 +117,13 @@ static int exr_parse_channels(const uint8_t *bytes,
         } else if (pixel_type != type) {
             return 0;
         }
+        name_length = strlen(name);
+        if (name_length >= sizeof(info->channel_name[0])) {
+            name_length = sizeof(info->channel_name[0]) - 1u;
+        }
+        memcpy(info->channel_name[channel_count], name, name_length);
+        info->channel_name[channel_count][name_length] = '\0';
+        info->channel_p_linear[channel_count] = p_linear;
         info->channel_output[channel_count] = -1;
         if (strcmp(name, "R") == 0) {
             if (have_r) return 0;
@@ -206,6 +220,8 @@ static int exr_read_info(const void *data, size_t size, QwExrInfo *info)
          compression != EXR_COMPRESSION_B44 &&
          compression != EXR_COMPRESSION_B44A &&
          compression != EXR_COMPRESSION_PXR24 &&
+         compression != EXR_COMPRESSION_DWAA &&
+         compression != EXR_COMPRESSION_DWAB &&
          compression != EXR_COMPRESSION_PIZ) ||
         line_order != 0u || x_max < info->x_min || y_max < info->y_min) {
         return 0;
@@ -230,6 +246,8 @@ static int exr_read_info(const void *data, size_t size, QwExrInfo *info)
         (compression == EXR_COMPRESSION_ZIP) ? 16u :
         (compression == EXR_COMPRESSION_PIZ) ? 32u :
         (compression == EXR_COMPRESSION_PXR24) ? 16u :
+        (compression == EXR_COMPRESSION_DWAA) ? 32u :
+        (compression == EXR_COMPRESSION_DWAB) ? 256u :
         (compression == EXR_COMPRESSION_B44 ||
          compression == EXR_COMPRESSION_B44A) ? 32u : 1u;
     info->chunk_count = ((size_t)info->height + info->lines_per_chunk - 1u) /
@@ -637,7 +655,31 @@ int qwimage_exr_decode_page(const void *data, size_t size, QwBasePageImage *out_
             free(pixels);
             return QW_STATUS_ERR_OUT_OF_MEMORY;
         }
-        if (info.compression == EXR_COMPRESSION_PIZ) {
+        if (info.compression == EXR_COMPRESSION_DWAA ||
+            info.compression == EXR_COMPRESSION_DWAB) {
+            if (chunk_size == raw_size) {
+                memcpy(raw, bytes + source_offset, raw_size);
+            } else {
+                QwExrDwaChannel channels[EXR_CHANNEL_LIMIT];
+                uint32_t channel_index;
+                for (channel_index = 0u; channel_index < info.channel_count;
+                     ++channel_index) {
+                    channels[channel_index].name =
+                        info.channel_name[channel_index];
+                    channels[channel_index].type = info.sample_type;
+                    channels[channel_index].p_linear =
+                        info.channel_p_linear[channel_index];
+                }
+                if (!qwimage_exr_dwa_decompress(
+                        bytes + source_offset, chunk_size, raw, raw_size,
+                        info.width, (uint32_t)line_count, channels,
+                        info.channel_count)) {
+                    free(raw);
+                    free(pixels);
+                    return QW_STATUS_ERR_FORMAT;
+                }
+            }
+        } else if (info.compression == EXR_COMPRESSION_PIZ) {
             if (!qwimage_exr_piz_decompress(bytes + source_offset, chunk_size,
                                             raw, info.width, line_count,
                                             info.channel_count,
