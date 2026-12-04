@@ -147,18 +147,6 @@ static uint8_t *heic_picture_to_rgb(const QwHevcSps *sps, const QwHevcDecoder *d
     if (!yp || !cbp || !crp || w <= 0 || h <= 0) return NULL;
     rgb = (uint8_t *)malloc((size_t)w * (size_t)h * 3);
     if (!rgb) return NULL;
-    if (getenv("HEIDUMPYUV")) {
-        FILE *fy = fopen("heic_yuv.bin", "wb");
-        if (fy) {
-            int ch = (h + 1) / 2;
-            fwrite(yp, 1, (size_t)pw * (size_t)h, fy);
-            for (int r2 = 0; r2 < ch; ++r2)
-                fwrite(cbp + (size_t)r2 * (size_t)cw, 1, (size_t)cw, fy);
-            for (int r2 = 0; r2 < ch; ++r2)
-                fwrite(crp + (size_t)r2 * (size_t)cw, 1, (size_t)cw, fy);
-            fclose(fy);
-        }
-    }
     {
         /* swscale's raw limited-range 4:2:0 path (BT.601), reverse-engineered
          * via probes: 16.16 coefficients with separate truncation and nearest
@@ -199,7 +187,7 @@ static int heic_decode_slice(const QwHevcSps *sps, const QwHevcPps *pps,
     memset(&dec, 0, sizeof(dec));
     memset(&snap, 0, sizeof(snap));
     qwhevc_decoder_init(&dec, sps, pps, body, body_size, 2,
-                        pps->init_qp + sh->slice_qp_delta, sh->sao_luma, sh->sao_chroma, 1);
+                        pps->init_qp + sh->slice_qp_delta, sh->sao_luma, sh->sao_chroma);
     dec.recon = qwhevc_recon_create((int)sps->pic_width, (int)sps->pic_height);
     if (!dec.recon || dec.cab.error) {
         qwhevc_decoder_free(&dec);
@@ -214,22 +202,33 @@ static int heic_decode_slice(const QwHevcSps *sps, const QwHevcPps *pps,
                                   (int)pps->cr_qp_offset);
     ctbs_x = ((int)sps->pic_width + (1 << sps->log2_ctb_size) - 1) >> sps->log2_ctb_size;
     ctbs_y = ((int)sps->pic_height + (1 << sps->log2_ctb_size) - 1) >> sps->log2_ctb_size;
-    for (row = 0; row < ctbs_y && !dec.cab.error; ++row) {
-        size_t off = 0;
-        size_t len;
-        int cx;
-        int j;
-        for (j = 0; j < row; ++j) off += sh->entry_offset[j];
-        len = row < (int)sh->num_entry_point_offsets ? sh->entry_offset[row]
-                                                     : body_size - off;
-        if (off >= body_size || off + len > body_size) break;
-        qwhevc_decoder_start_substream(&dec, body + off, len,
-                                       (row > 0 && have_snap) ? &snap : NULL);
-        for (cx = 0; cx < ctbs_x; ++cx) {
-            if (!qwhevc_decode_ctu(&dec, cx, row)) break;
-            if (cx == 1 && row + 1 < ctbs_y) {
-                snap = dec.ctx;
-                have_snap = 1;
+    if (sh->num_entry_point_offsets == 0) {
+        /* One substream covers every CTB of the slice. */
+        qwhevc_decoder_start_substream(&dec, body, body_size, NULL);
+        for (row = 0; row < ctbs_y && !dec.cab.error; ++row) {
+            int cx;
+            for (cx = 0; cx < ctbs_x; ++cx) {
+                if (!qwhevc_decode_ctu(&dec, cx, row)) break;
+            }
+        }
+    } else {
+        for (row = 0; row < ctbs_y && !dec.cab.error; ++row) {
+            size_t off = 0;
+            size_t len;
+            int cx;
+            int j;
+            for (j = 0; j < row; ++j) off += sh->entry_offset[j];
+            len = row < (int)sh->num_entry_point_offsets ? sh->entry_offset[row]
+                                                         : body_size - off;
+            if (off >= body_size || off + len > body_size) break;
+            qwhevc_decoder_start_substream(&dec, body + off, len,
+                                           (row > 0 && have_snap) ? &snap : NULL);
+            for (cx = 0; cx < ctbs_x; ++cx) {
+                if (!qwhevc_decode_ctu(&dec, cx, row)) break;
+                if (cx == 1 && row + 1 < ctbs_y) {
+                    snap = dec.ctx;
+                    have_snap = 1;
+                }
             }
         }
     }

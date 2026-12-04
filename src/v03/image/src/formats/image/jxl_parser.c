@@ -173,40 +173,21 @@ int qwimage_jxl_decode_page(const void *data, size_t size,
     for (i = 0; i < 4; ++i) channels[i] = NULL;
     qwjxl_reader_init(&br, (const uint8_t *)data, size);
     if (!qwjxl_read_signature(&br)) {
-        if (getenv("JXLDBG")) fprintf(stderr, "JXLDBG signature failed\n");
         return jxl_unsupported_page(out_page);
     }
     if (!qwjxl_read_size(&br, &image_size)) {
-        if (getenv("JXLDBG")) fprintf(stderr, "JXLDBG size failed pos=%zu\n",
-                                     qwjxl_bits_read(&br));
         return jxl_unsupported_page(out_page);
     }
-    if (getenv("JXLDBG")) fprintf(stderr, "JXLDBG size w=%u h=%u pos=%zu\n",
-                                 image_size.xsize, image_size.ysize,
-                                 qwjxl_bits_read(&br));
     if (!qwjxl_read_image_metadata(&br, &md)) {
-        if (getenv("JXLDBG")) fprintf(stderr, "JXLDBG metadata failed pos=%zu\n",
-                                     qwjxl_bits_read(&br));
         return jxl_unsupported_page(out_page);
     }
-    if (getenv("JXLDBG"))
-        fprintf(stderr, "JXLDBG meta depth=%d fp=%d ec=%d cs=%d xyb=%d\n",
-                md.bit_depth, md.floating_point, md.extra_channels,
-                md.color_space, md.xyb_encoded);
     if (md.floating_point || md.bit_depth < 8 || md.bit_depth > 16)
         return jxl_unsupported_page(out_page);
     if (md.xyb_encoded || md.color_space == 2)
         return jxl_unsupported_page(out_page);
     if (!qwjxl_read_frame_header(&br, &md, &fh)) {
-        if (getenv("JXLDBG")) fprintf(stderr, "JXLDBG frame header failed\n");
         return jxl_unsupported_page(out_page);
     }
-    if (getenv("JXLDBG"))
-        fprintf(stderr, "JXLDBG depth=%d fp=%d ec=%d modular=%d ft=%d up=%u ct=%d\n",
-                md.bit_depth, md.floating_point, md.extra_channels, fh.modular,
-                fh.frame_type, (unsigned)fh.upsampling, fh.color_transform);
-    if (getenv("JXLDBG"))
-        fprintf(stderr, "JXLDBG fh end pos=%zu\n", qwjxl_bits_read(&br));
     if (!fh.modular || fh.frame_type != 0 || fh.upsampling != 1)
         return jxl_unsupported_page(out_page);
     if (fh.color_transform == 2 || fh.color_transform == 1)
@@ -227,22 +208,15 @@ int qwimage_jxl_decode_page(const void *data, size_t size,
     dc_default = qwjxl_read_bits(&br, 1);
     if (dc_default != 1) return jxl_unsupported_page(out_page);
     has_tree = qwjxl_read_bits(&br, 1);
-    if (getenv("JXLDBG"))
-        fprintf(stderr, "JXLDBG dc=%u has_tree=%u pos=%zu\n", dc_default,
-                has_tree, qwjxl_bits_read(&br));
     if (has_tree != 1) return jxl_unsupported_page(out_page);
     if (!qwjxl_decode_histograms(&br, 6, &code, 0)) {
         qwjxl_code_free(&code);
         return jxl_unsupported_page(out_page);
     }
     if (!qwjxl_decode_tree(&br, &code, &tree)) {
-        if (getenv("JXLDBG")) fprintf(stderr, "JXLDBG tree failed pos=%zu\n",
-                                     qwjxl_bits_read(&br));
         qwjxl_code_free(&code);
         return jxl_unsupported_page(out_page);
     }
-    if (getenv("JXLDBG")) fprintf(stderr, "JXLDBG tree ok nodes=%d pos=%zu\n",
-                                  tree.count, qwjxl_bits_read(&br));
     qwjxl_code_free(&code);
     {
         QwJxlCode gcode;
@@ -253,19 +227,11 @@ int qwimage_jxl_decode_page(const void *data, size_t size,
             qwjxl_tree_free(&tree);
             return jxl_unsupported_page(out_page);
         }
-        if (getenv("JXLDBG"))
-            fprintf(stderr, "JXLDBG hist ok n=%d pos=%zu\n",
-                    gcode.num_histograms, qwjxl_bits_read(&br));
         if (!qwjxl_read_group_header(&br, &gh)) {
-            if (getenv("JXLDBG")) fprintf(stderr, "JXLDBG group header failed\n");
             qwjxl_code_free(&gcode);
             qwjxl_tree_free(&tree);
             return jxl_unsupported_page(out_page);
         }
-        if (getenv("JXLDBG"))
-            fprintf(stderr, "JXLDBG group use_global=%d ntr=%u pos=%zu\n",
-                    gh.use_global_tree, (unsigned)gh.num_transforms,
-                    qwjxl_bits_read(&br));
         if (gh.use_global_tree != 1) {
             qwjxl_group_header_free(&gh);
             qwjxl_code_free(&gcode);

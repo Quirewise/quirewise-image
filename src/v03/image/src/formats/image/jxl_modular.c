@@ -119,15 +119,6 @@ int qwjxl_read_group_header(QwJxlBitReader *br, QwJxlGroupHeader *header)
         for (i = 0; i < 4; ++i) header->w[i] = qwjxl_read_bits(br, 4);
     }
     header->num_transforms = qwjxl_read_u32(br, num_transforms_dist);
-    if (getenv("GDBG"))
-        fprintf(stderr,
-                "GH use_global=%d wp=%d p1C=%u p2C=%u p3Ca=%u p3Cb=%u p3Cc=%u "
-                "p3Cd=%u p3Ce=%u w=%u,%u,%u,%u ntr=%u pos=%zu\n",
-                header->use_global_tree, header->wp_all_default, header->p1C,
-                header->p2C, header->p3Ca, header->p3Cb, header->p3Cc,
-                header->p3Cd, header->p3Ce, header->w[0], header->w[1],
-                header->w[2], header->w[3], header->num_transforms,
-                qwjxl_bits_read(br));
     if (header->num_transforms > 64) return 0;
     header->transforms = (QwJxlTransform *)calloc(
         header->num_transforms ? header->num_transforms : 1,
@@ -185,9 +176,6 @@ int qwjxl_decode_tree(QwJxlBitReader *br, const struct QwJxlCode *code,
     while (to_decode > 0) {
         QwJxlTreeNode node;
         uint32_t prop1 = qwjxl_symbol_value(br, &dec, code, 1);
-        if (getenv("TREEDBG"))
-            fprintf(stderr, "TD node=%d prop1=%u state=%08x\n", tree->count,
-                    prop1, dec.state);
         memset(&node, 0, sizeof(node));
         if (prop1 > 256) return 0;
         --to_decode;
@@ -219,9 +207,6 @@ int qwjxl_decode_tree(QwJxlBitReader *br, const struct QwJxlCode *code,
         to_decode += 2;
         if (tree->count > QWJXL_MAX_TREE_NODES) return 0;
     }
-    if (getenv("TREEDBG"))
-        fprintf(stderr, "TD final state=%08x want=%08x\n", dec.state,
-                QWJXL_ANS_SIGNATURE << 16);
     if (dec.state != (QWJXL_ANS_SIGNATURE << 16)) return 0;
     return !br->error;
 }

@@ -84,36 +84,6 @@ static const uint8_t qwhevc_next_lps[64] = {
 };
 
 
-static long qw_cabac_bin_index = 0;
-static unsigned qw_cabac_hash = 2166136261u;
-static long qw_cabac_fl_index = 0;
-static unsigned qw_cabac_pre_range = 0;
-static unsigned qw_cabac_pre_value = 0;
-static long qw_cabac_hash_count = 0;
-static const char *qw_cabac_tag = "-";
-void qwhevc_cabac_set_tag(const char *tag) { qw_cabac_tag = tag ? tag : "-"; }
-long qwhevc_cabac_bin_count(void) { return qw_cabac_bin_index; }
-static int qw_cabac_binlog(void)
-{
-    static int v = -1;
-    if (v < 0) v = getenv("QW_BINLOG") ? 1 : 0;
-    return v;
-}
-static void qw_cabac_log(int is_bypass, int bit, const QwHevcCabac *c)
-{
-    qw_cabac_hash = (qw_cabac_hash ^ (unsigned)bit) * 16777619u;
-    qw_cabac_hash = (qw_cabac_hash ^ (unsigned)c->range) * 16777619u;
-    qw_cabac_hash = (qw_cabac_hash ^ (unsigned)c->value) * 16777619u;
-    qw_cabac_hash = (qw_cabac_hash ^ (unsigned)is_bypass) * 16777619u;
-    if (getenv("QW_BINHASH") && (++qw_cabac_hash_count % 1000 == 0))
-        fprintf(stderr, "QH %ld %08x\n", qw_cabac_hash_count, qw_cabac_hash);
-    if (qw_cabac_binlog())
-        fprintf(stderr, "QB %ld %s tag=%s bit=%d pr=%u pv=%u r=%u v=%u bn=%d pos=%zu\n",
-                qw_cabac_bin_index++, is_bypass ? "B" : "C", qw_cabac_tag, bit,
-                qw_cabac_pre_range, qw_cabac_pre_value,
-                c->range, c->value, c->bits_needed, c->pos);
-}
-
 void qwhevc_cabac_init(QwHevcCabac *c, const uint8_t *data, size_t size)
 {
     c->data = data;
@@ -164,8 +134,6 @@ static void cabac_refill(QwHevcCabac *c)
 int qwhevc_cabac_bin(QwHevcCabac *c, uint8_t *ctx)
 {
     uint32_t state = (uint32_t)(*ctx >> 1);
-    qw_cabac_pre_range = c->range;
-    qw_cabac_pre_value = c->value;
     uint32_t mps = (uint32_t)(*ctx & 1u);
     uint32_t lps;
     uint32_t scaled;
@@ -174,9 +142,6 @@ int qwhevc_cabac_bin(QwHevcCabac *c, uint8_t *ctx)
         c->error = 1;
         return 0;
     }
-    if (getenv("QW_BINGO") && qw_cabac_bin_index == 51943)
-        fprintf(stderr, "QBINGO state=%u mps=%u range=%u value=%u\n", state, mps,
-                c->range, c->value);
     lps = qwhevc_lps_table[state][(c->range >> 6) & 3u];
     c->range -= lps;
     scaled = c->range << 7;
@@ -204,24 +169,19 @@ int qwhevc_cabac_bin(QwHevcCabac *c, uint8_t *ctx)
             c->bits_needed -= 8;
         }
     }
-    qw_cabac_log(0, bit, c);
     return bit;
 }
 
 int qwhevc_cabac_bypass(QwHevcCabac *c)
 {
     uint32_t scaled;
-    qw_cabac_pre_range = c->range;
-    qw_cabac_pre_value = c->value;
     c->value <<= 1;
     cabac_refill(c);
     scaled = c->range << 7;
     if (c->value >= scaled) {
         c->value -= scaled;
-        qw_cabac_log(1, 1, c);
         return 1;
     }
-    qw_cabac_log(1, 0, c);
     return 0;
 }
 
@@ -243,7 +203,6 @@ int qwhevc_cabac_fl_bypass(QwHevcCabac *c, int n)
 {
     uint32_t scaled;
     int v;
-    unsigned qw_iv = c->value;
     if (n <= 0) return 0;
     c->value <<= n;
     c->bits_needed += n;
@@ -256,8 +215,6 @@ int qwhevc_cabac_fl_bypass(QwHevcCabac *c, int n)
     v = (int)(c->value / scaled);
     if (v >= (1 << n)) v = (1 << n) - 1;
     c->value -= (uint32_t)v * scaled;
-    if (getenv("QW_FL")) fprintf(stderr, "QFL %ld bin=%ld n=%d iv=%u r=%u v=%d ov=%u\n",
-                                  qw_cabac_fl_index++, qw_cabac_bin_index, n, qw_iv, c->range, v, c->value);
     return v;
 }
 

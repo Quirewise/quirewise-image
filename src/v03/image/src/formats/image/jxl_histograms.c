@@ -87,9 +87,6 @@ static int decode_context_map(QwJxlBitReader *br, uint8_t *context_map,
         if (!code.use_prefix_code) qwjxl_ans_init(&dec, br);
         for (i = 0; i < num_contexts; ++i) {
             uint32_t sym = qwjxl_symbol_value(br, &dec, &code, 0);
-            if (getenv("HISTDBG") && i < 4)
-                fprintf(stderr, "HDBG cmapsym[%d]=%u pos=%zu\\n", i, sym,
-                        qwjxl_bits_read(br));
             if ((int)sym > maxsym) maxsym = (int)sym;
             if (sym > 255u) {
                 qwjxl_code_free(&code);
@@ -137,9 +134,6 @@ int qwjxl_decode_histograms(QwJxlBitReader *br, int num_contexts,
         if (!decode_uint_config(br, 8, &code->lz77_uint_cfg)) return 0;
     }
     if (code->lz77_enabled && disallow_lz77) return 0;
-    if (getenv("HISTDBG"))
-        fprintf(stderr, "HDBG nc=%d lz77=%d pos=%zu\\n", num_contexts,
-                code->lz77_enabled, qwjxl_bits_read(br));
 
     if (num_contexts > 1) {
         if (!decode_context_map(br, code->context_map, num_contexts,
@@ -150,9 +144,6 @@ int qwjxl_decode_histograms(QwJxlBitReader *br, int num_contexts,
     }
     code->num_contexts = num_contexts;
     code->num_histograms = num_histograms;
-    if (getenv("HISTDBG"))
-        fprintf(stderr, "HDBG cmap done nh=%d pos=%zu\\n", num_histograms,
-                qwjxl_bits_read(br));
     code->use_prefix_code = (int)qwjxl_read_bits(br, 1);
     if (code->use_prefix_code) {
         code->log_alpha_size = 8;
@@ -162,10 +153,6 @@ int qwjxl_decode_histograms(QwJxlBitReader *br, int num_contexts,
     code->histograms = (QwJxlHistEntry *)calloc(
         (size_t)num_histograms, sizeof(QwJxlHistEntry));
     if (!code->histograms) return 0;
-    if (getenv("HISTDBG"))
-        fprintf(stderr, "HDBG prefix=%d la=%d pos=%zu\\n",
-                code->use_prefix_code, code->log_alpha_size,
-                qwjxl_bits_read(br));
     for (c = 0; c < num_histograms; ++c)
         if (!decode_uint_config(br, code->log_alpha_size,
                                 &code->histograms[c].uint_cfg))

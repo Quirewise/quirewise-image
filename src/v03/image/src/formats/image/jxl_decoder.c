@@ -246,39 +246,32 @@ int qwjxl_read_image_metadata(QwJxlBitReader *br, QwJxlImageMetadata *md)
             if (qwjxl_read_bits(br, 1)) {
                 QwJxlSize sz;
                 if (!qwjxl_read_size(br, &sz)) {
-                    if (getenv("JXLDBG")) fprintf(stderr, "MDBG preview size\n");
                     return 0;
                 }
             }
             if (qwjxl_read_bits(br, 1)) {
-                if (getenv("JXLDBG")) fprintf(stderr, "MDBG preview\n");
                 return 0;
             }
             if (qwjxl_read_bits(br, 1)) {
                 if (!jxl_read_animation(br)) {
-                    if (getenv("JXLDBG")) fprintf(stderr, "MDBG anim\n");
                     return 0;
                 }
             }
         }
         if (!jxl_read_bitdepth(br, md)) {
-            if (getenv("JXLDBG")) fprintf(stderr, "MDBG depth\n");
             return 0;
         }
         md->modular_16bit_sufficient = (int)qwjxl_read_bits(br, 1);
         md->extra_channels = (int)jxl_u32_select(br, ek, en, eo, ev);
         if (md->extra_channels > 0) {
-            if (getenv("JXLDBG")) fprintf(stderr, "MDBG ec=%d\n", md->extra_channels);
             return 0;
         }
         md->xyb_encoded = (int)qwjxl_read_bits(br, 1);
         if (!jxl_read_color_encoding(br, md)) {
-            if (getenv("JXLDBG")) fprintf(stderr, "MDBG color\n");
             return 0;
         }
         if (md->extra_fields) {
             if (!qwjxl_read_bits(br, 1)) {
-                if (getenv("JXLDBG")) fprintf(stderr, "MDBG tone\n");
                 return 0;
             }
         }
@@ -291,8 +284,6 @@ int qwjxl_read_image_metadata(QwJxlBitReader *br, QwJxlImageMetadata *md)
         int ad = (int)qwjxl_read_bits(br, 1);
         if (ad == 0) {
             if (md->xyb_encoded) {
-                if (getenv("JXLDBG")) fprintf(stderr, "MDBG opsin pos=%zu\n",
-                                             qwjxl_bits_read(br));
                 return 0; /* opsin matrix unsupported */
             }
             {
@@ -305,13 +296,8 @@ int qwjxl_read_image_metadata(QwJxlBitReader *br, QwJxlImageMetadata *md)
                         while (n-- > 0) (void)qwjxl_read_bits(br, 16);
                     }
                 }
-                if (getenv("JXLDBG"))
-                    fprintf(stderr, "MDBG weightskip mask=%d pos=%zu\n", mask,
-                            qwjxl_bits_read(br));
             }
         }
-        if (getenv("JXLDBG")) fprintf(stderr, "MDBG tail ok pos=%zu\n",
-                                     qwjxl_bits_read(br));
     }
     qwjxl_align_byte(br);
     return 1;

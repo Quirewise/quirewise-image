@@ -1,8 +1,5 @@
 #include "codec_bits.h"
 
-#ifdef QW_DEBUG_RANGE
-#include <stdio.h>
-#endif
 
 #include <limits.h>
 #include <string.h>
@@ -219,13 +216,6 @@ void qwimage_range_init(QwRangeDecoder *decoder, const void *data, size_t size)
     decoder->cnt = -15;
     decoder->allow_update_cdf = 1;
     range_refill(decoder);
-    if (getenv("SYMDBG") && data)
-        fprintf(stderr, "OINIT %02x%02x%02x%02x%02x%02x%02x%02x n=%zu dif=%08x rng=%04x cnt=%d\n",
-                decoder->buf[0], decoder->buf[1], decoder->buf[2],
-                decoder->buf[3], decoder->buf[4], decoder->buf[5],
-                decoder->buf[6], decoder->buf[7], size,
-                (unsigned)decoder->dif, (unsigned)decoder->rng,
-                (int)decoder->cnt);
 }
 
 size_t qwimage_range_tell(const QwRangeDecoder *decoder)
@@ -285,20 +275,11 @@ int qwimage_range_read_symbol(QwRangeDecoder *decoder, uint16_t *cdf, int nsyms)
     unsigned code;
     unsigned u;
     int symbol = -1;
-    int pre0, pre1, pre2, pre3;
-    uint32_t qw_dif0;
-    unsigned qw_rng0;
 
     if (!decoder || !cdf || nsyms < 2 || nsyms > 16 || decoder->error)
         return 0;
     dif = decoder->dif;
     rng = decoder->rng;
-    qw_dif0 = decoder->dif;
-    qw_rng0 = decoder->rng;
-    pre0 = (int)cdf[0];
-    pre1 = (int)cdf[1];
-    pre2 = nsyms > 2 ? (int)cdf[2] : 0;
-    pre3 = nsyms > 3 ? (int)cdf[3] : 0;
     if (rng < 32768u) {
         decoder->error = 1;
         return 0;
@@ -322,22 +303,9 @@ int qwimage_range_read_symbol(QwRangeDecoder *decoder, uint16_t *cdf, int nsyms)
     }
     rng = u - scaled;
     dif -= (uint32_t)scaled << (QW_EC_WINDOW_BITS - 16);
-#ifdef QW_DEBUG_RANGE
-    fprintf(stderr, "sym nsyms=%d code=%u scale=%u u=%u newrng=%u\n",
-            nsyms, code, scaled, u, rng);
-#endif
     range_normalize(decoder, dif, rng, symbol);
     if (decoder->allow_update_cdf)
         range_update_cdf(cdf, symbol, nsyms);
-    {
-        static int qw_osym = 0;
-        if (getenv("SYMDBG"))
-            fprintf(stderr,
-                    "OSYM %d %d %zu %d pre=%d,%d,%d,%d dif=%08x rng=%08x\n",
-                    qw_osym++, symbol, qwimage_range_tell(decoder), nsyms,
-                    pre0, pre1, pre2, pre3, (unsigned)qw_dif0,
-                    (unsigned)qw_rng0);
-    }
 return symbol;
 }
 

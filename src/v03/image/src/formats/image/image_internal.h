@@ -536,4 +536,8 @@ int qwimage_webp_animation_frame_duration(const QwWebPAnimation *animation,
                                      uint32_t *out_duration_ms);
 void qwimage_webp_animation_free(QwWebPAnimation *animation);
 
+int qwimage_avif_decode_yuv8(const void *data, size_t size, uint8_t **out,
+                            size_t *out_size, uint32_t *out_width,
+                            uint32_t *out_height);
+
 #endif

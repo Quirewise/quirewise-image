@@ -20,6 +20,17 @@ static const FormatCase format_cases[] = {
     {"jxl_lossless_32x24.jxl", "jxl_lossless_32x24.jxl.rgb24", 32, 24, 0},
     {"avif_lossless_32x24.avif", "avif_lossless_32x24.avif.rgb24", 32, 24, 0},
     {"avif_plain_32x24.avif", "avif_plain_32x24.avif.rgb24", 32, 24, 0},
+    {"avif_420_matrix6_32x24.avif", "avif_420_matrix6_32x24.avif.rgb24",
+     32, 24, 0},
+    {"avif_cdef_fi_32x24.avif", "avif_cdef_fi_32x24.avif.rgb24", 32, 24, 0},
+    {"avif_sgr_96x96.avif", "avif_sgr_96x96.avif.rgb24", 96, 96, 0},
+    {"avif_lr_64x64.avif", "avif_lr_64x64.avif.rgb24", 64, 64, 0},
+    {"avif_svt_64x64.avif", "avif_svt_64x64.avif.rgb24", 64, 64, 0},
+    {"avif_svt_128x96.avif", "avif_svt_128x96.avif.rgb24", 128, 96, 0},
+    {"avif_rav1e_128x96.avif", "avif_rav1e_128x96.avif.rgb24", 128, 96, 0},
+    {"avif_ramp_256x256.avif", "avif_ramp_256x256.avif.rgb24", 256, 256, 0},
+    {"heic_intra_32x24.heic", "heic_intra_32x24.heic.rgb24", 32, 24, 0},
+    {"heic_rows_128x96.heic", "heic_rows_128x96.heic.rgb24", 128, 96, 0},
     {"psd16_16x16.psd", "rgb16_16x16.rgb24", 16, 16, 0},
     {"psd-layered.psd", "psd-layered.psd.rgb24", 8, 8, 0},
     {"ipl_16x12.ipl", "ipl_16x12.ipl.rgb24", 16, 12, 1},
@@ -315,12 +326,50 @@ static int check_case(const FormatCase *test) {
     return 0;
 }
 
+
+/* Truncated inputs must fail cleanly (no crash, non-OK status). */
+static int check_truncated(const char *file)
+{
+    static const unsigned fractions[] = { 1u, 2u, 3u, 1u };
+    static const unsigned divisors[] = { 4u, 3u, 4u, 8u };
+    size_t data_size = 0;
+    unsigned char *data = read_file(file, &data_size);
+    size_t index;
+    int failures = 0;
+    if (data == NULL) {
+        fprintf(stderr, "format_matrix: cannot open %s\n", file);
+        return 1;
+    }
+    for (index = 0; index < sizeof(fractions) / sizeof(fractions[0]); ++index) {
+        size_t cut = data_size * fractions[index] / divisors[index];
+        QwImage image;
+        int rc;
+        if (cut >= data_size) cut = data_size - 1u;
+        memset(&image, 0, sizeof(image));
+        rc = qwimage_decode(data, cut, &image);
+        if (rc == 0) {
+            qwimage_free(&image);
+            fprintf(stderr, "format_matrix: %s truncated to %zu bytes decoded\n",
+                    file, cut);
+            ++failures;
+            continue;
+        }
+        qwimage_free(&image);
+    }
+    free(data);
+    return failures;
+}
+
 int main(void) {
     size_t i;
     int failures = 0;
     for (i = 0; i < sizeof(format_cases) / sizeof(format_cases[0]); i++) {
         failures += check_case(&format_cases[i]);
     }
+    failures += check_truncated("avif_plain_32x24.avif");
+    failures += check_truncated("jxl_lossless_32x24.jxl");
+    failures += check_truncated("heic_intra_32x24.heic");
+    failures += check_truncated("heic_rows_128x96.heic");
     if (failures != 0) {
         fprintf(stderr, "format_matrix: %d case(s) failed\n", failures);
         return 1;

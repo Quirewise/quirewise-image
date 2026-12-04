@@ -192,29 +192,6 @@ static int av1_read_sequence_header(const uint8_t *data, size_t size,
     seq.enable_superres = av1_read_bool(&reader);
     seq.enable_cdef = av1_read_bool(&reader);
     seq.enable_restoration = av1_read_bool(&reader);
-    if (getenv("AV1SEQ"))
-        fprintf(stderr,
-                "AV1SEQ still=%d red=%d timing=%d disp=%d ops=%d idc0=%d "
-                "lvl0=%d tier0=%d nbw=%d nbh=%d max=%dx%d fid=%d "
-                "sb128=%d fi=%d ief=%d ic=%d mc=%d wm=%d df=%d oh=%d "
-                "jnt=%d rfmvs=%d fsct=%d fimv=%d ohbits=%d sr=%d cdef=%d "
-                "rest=%d\n",
-                seq.still_picture, seq.reduced_still_picture_header,
-                seq.timing_info_present, seq.display_model_info_present,
-                seq.operating_points, seq.operating_point_idc[0],
-                seq.seq_level_idx[0], seq.seq_tier[0], seq.num_bits_width,
-                seq.num_bits_height, seq.max_frame_width, seq.max_frame_height,
-                seq.frame_id_numbers_present, seq.use_128x128_superblock,
-                seq.enable_filter_intra, seq.enable_intra_edge_filter,
-                seq.enable_interintra_compound, seq.enable_masked_compound,
-                seq.enable_warped_motion, seq.enable_dual_filter,
-                seq.enable_order_hint, seq.enable_jnt_comp,
-                seq.enable_ref_frame_mvs, seq.seq_force_screen_content_tools,
-                seq.seq_force_integer_mv, seq.order_hint_bits,
-                seq.enable_superres, seq.enable_cdef, seq.enable_restoration);
-    if (getenv("AV1SEQ"))
-        fprintf(stderr, "AV1SEQ2 sep_uv=%d mono=%d\n", seq.separate_uv_delta_q,
-                seq.monochrome);
 
     seq.high_bitdepth = av1_read_bool(&reader);
     if (seq.profile == 2 && seq.high_bitdepth)
@@ -485,9 +462,6 @@ static int av1_parse_frame_header_tail(QwBitReader *reader,
 
     /* Segmentation parameters (primary reference is none for a still key
      * frame). */
-    if (getenv("AV1STEP"))
-        fprintf(stderr, "AV1STEP Q bits=%zu\n",
-                qwimage_bits_position(reader));
     frame->segmentation.enabled = av1_read_bool(reader);
     if (frame->segmentation.enabled) {
         frame->segmentation.update_map = 1;
@@ -528,9 +502,6 @@ static int av1_parse_frame_header_tail(QwBitReader *reader,
         frame->segmentation.last_active_segid = last;
     }
 
-    if (getenv("AV1STEP"))
-        fprintf(stderr, "AV1STEP S bits=%zu\n",
-                qwimage_bits_position(reader));
     frame->delta_q_present =
         frame->quant.base_q_idx > 0 ? av1_read_bool(reader) : 0;
     if (frame->delta_q_present) {
@@ -545,28 +516,6 @@ static int av1_parse_frame_header_tail(QwBitReader *reader,
 
     frame->coded_lossless = av1_is_coded_lossless(frame);
     frame->all_lossless = frame->coded_lossless && !frame->use_superres;
-    if (getenv("AV1TRACE"))
-        fprintf(stderr,
-                "AV1TRACE base_q=%d lossless=%d seg=%d w=%u h=%u tiles=%d "
-                "cdef_bits=%d damp=%d rest=%d,%d,%d tx_mode=%d red=%d "
-                "deltaq=%d dqres=%d dqm=%d lf=%d,%d,%d,%d "
-                "sharp=%d dqy=%d dqu=%d dquac=%d dqvd=%d dqvac=%d\n",
-                frame->quant.base_q_idx, frame->coded_lossless,
-                frame->segmentation.enabled, (unsigned)frame->upscaled_width,
-                (unsigned)frame->frame_height, frame->tile_count,
-                frame->cdef_bits, frame->cdef_damping, frame->restoration_type[0],
-                frame->restoration_type[1], frame->restoration_type[2],
-                frame->tx_mode, frame->reduced_tx_set_used,
-                frame->delta_q_present, frame->delta_q_res, frame->delta_lf_multi,
-                frame->loop_filter_level[0], frame->loop_filter_level[1],
-                frame->loop_filter_level[2], frame->loop_filter_level[3],
-                frame->loop_filter_sharpness, frame->quant.delta_q_y_dc,
-                frame->quant.delta_q_u_dc, frame->quant.delta_q_u_ac,
-                frame->quant.delta_q_v_dc, frame->quant.delta_q_v_ac);
-#ifdef QWAV1_TRACE
-    fprintf(stderr, "av1h: base_q=%d lossless=%d\n",
-            frame->quant.base_q_idx, frame->coded_lossless);
-#endif
 
     /* Loop filter parameters. */
     if (frame->allow_intrabc || frame->coded_lossless) {
@@ -688,31 +637,7 @@ static int av1_parse_frame_header_tail(QwBitReader *reader,
     frame->skip_mode_flag = 0;
     frame->allow_warped_motion = 0;
     frame->reduced_tx_set_used = av1_read_bool(reader);
-    if (getenv("AV1STEP"))
-        fprintf(stderr, "AV1STEP R bits=%zu\n",
-                qwimage_bits_position(reader));
 
-    if (getenv("AV1TRACE"))
-        fprintf(stderr,
-                "AV1FIN lf=%d,%d,%d,%d sharp=%d cdef_bits=%d damp=%d "
-                "rest=%d,%d,%d tx_mode=%d red=%d deltaq=%d dqres=%d "
-                "dlf=%d dlfres=%d dlfmulti=%d lossless=%d intrabc=%d\n",
-                frame->loop_filter_level[0], frame->loop_filter_level[1],
-                frame->loop_filter_level[2], frame->loop_filter_level[3],
-                frame->loop_filter_sharpness, frame->cdef_bits,
-                frame->cdef_damping, frame->restoration_type[0],
-                frame->restoration_type[1], frame->restoration_type[2],
-                frame->tx_mode, frame->reduced_tx_set_used,
-                frame->delta_q_present, frame->delta_q_res,
-                frame->delta_lf_present, frame->delta_lf_res,
-                frame->delta_lf_multi, frame->coded_lossless,
-                frame->allow_intrabc);
-    if (getenv("AV1TRACE"))
-        fprintf(stderr, "AV1LRU unit=%d,%d,%d w=%u h=%u\n",
-                frame->restoration_unit_size[0],
-                frame->restoration_unit_size[1],
-                frame->restoration_unit_size[2], frame->upscaled_width,
-                frame->frame_height);
     if (seq->film_grain_params_present) {
         frame->apply_grain = av1_read_bool(reader);
         if (frame->apply_grain) return 0;
@@ -776,22 +701,11 @@ static int av1_parse_frame_header_reduced(QwBitReader *reader,
     }
     if (frame->allow_screen_content_tools && !frame->use_superres)
         frame->allow_intrabc = av1_read_bool(reader);
-    if (getenv("AV1HDRT"))
-        fprintf(stderr,
-                "AV1HDRT still=%d red=%d type=%d show=%d cdf=%d sct=%d superres=%d/%d render=%d,%d intrabc=%d\n",
-                seq->still_picture, seq->reduced_still_picture_header,
-                frame->frame_type, frame->show_frame, frame->disable_cdf_update,
-                frame->allow_screen_content_tools, seq->enable_superres,
-                frame->use_superres, frame->render_width, frame->render_height,
-                frame->allow_intrabc);
 
     frame->mi_cols = (frame->frame_width + QWAV1_MI_SIZE - 1) / QWAV1_MI_SIZE;
     frame->mi_rows = (frame->frame_height + QWAV1_MI_SIZE - 1) / QWAV1_MI_SIZE;
 
     av1_read_tile_info(reader, seq, &frame->tiles);
-    if (getenv("AV1STEP"))
-        fprintf(stderr, "AV1STEP TI bits=%zu\n",
-                qwimage_bits_position(reader));
     if (frame->tiles.cols * frame->tiles.rows > 1) {
         /* Tile-group layout with several tiles is parsed in the OBU layer. */
     }
@@ -871,15 +785,6 @@ static int av1_parse_frame_header_nonreduced(QwBitReader *reader,
     }
     if (frame->allow_screen_content_tools && !frame->use_superres)
         frame->allow_intrabc = av1_read_bool(reader);
-    if (getenv("AV1HDRT"))
-        fprintf(stderr,
-                "AV1HDRT2 still=%d red=%d type=%d show=%d cdf=%d sct=%d "
-                "fimv=%d render=%d,%d intrabc=%d tell=%zu\n",
-                seq->still_picture, seq->reduced_still_picture_header,
-                frame->frame_type, frame->show_frame, frame->disable_cdf_update,
-                frame->allow_screen_content_tools, frame->force_integer_mv,
-                frame->render_width, frame->render_height, frame->allow_intrabc,
-                qwimage_bits_position(reader));
 
     frame->mi_cols = (frame->frame_width + QWAV1_MI_SIZE - 1) / QWAV1_MI_SIZE;
     frame->mi_rows = (frame->frame_height + QWAV1_MI_SIZE - 1) / QWAV1_MI_SIZE;
@@ -917,10 +822,6 @@ int qwimage_av1_parse_frame_header(const uint8_t *data, size_t size,
     if (reader.error) return 0;
     bit_position = qwimage_bits_position(&reader);
     header_bytes = (bit_position + 7u) / 8u;
-#ifdef QWAV1_TRACE
-    fprintf(stderr, "av1h: frame header bits=%zu bytes=%zu of %zu\n",
-            bit_position, header_bytes, size);
-#endif
     if (header_bytes > size) return 0;
     if (!av1_split_tiles(data + header_bytes, size - header_bytes, &frame,
                          &frame)) {
@@ -1041,9 +942,6 @@ int qwimage_av1_parse_still(const void *data, size_t size,
             return 0;
         }
         payload = bytes + position;
-        if (getenv("AV1TRACE"))
-            fprintf(stderr, "AV1TRACE obu type=%d size=%llu pos=%zu\n", type,
-                    (unsigned long long)payload_size, position);
         if (payload_size > size - position) return 0;
         if (type == QWAV1_OBU_SEQUENCE_HEADER) {
             if (have_seq || !av1_read_sequence_header(payload,
@@ -1067,15 +965,6 @@ int qwimage_av1_parse_still(const void *data, size_t size,
                     return 0;
             }
             header_bytes = (qwimage_bits_position(&reader) + 7u) / 8u;
-            if (getenv("AV1HB"))
-                fprintf(stderr, "AV1HB bits=%zu bytes=%zu payload=%zu\n",
-                        qwimage_bits_position(&reader), header_bytes,
-                        (size_t)payload_size);
-#ifdef QWAV1_TRACE
-            fprintf(stderr, "av1h: obu frame header bits=%zu bytes=%zu of %zu\n",
-                    qwimage_bits_position(&reader), header_bytes,
-                    (size_t)payload_size);
-#endif
             if (header_bytes > (size_t)payload_size) return 0;
             if (!av1_split_tiles(payload + header_bytes,
                                  (size_t)payload_size - header_bytes, &frame,

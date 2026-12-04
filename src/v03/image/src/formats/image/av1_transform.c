@@ -25,17 +25,6 @@ static void av1_iwht4x4_16_add(uint16_t *dst, int stride,
     const int max_value = (1 << bit_depth) - 1;
     int32_t tmp[16];
     int i;
-#ifdef QWAV1_TRACE
-    {
-        static int full_dbg;
-        if (full_dbg < 40) {
-            ++full_dbg;
-            fprintf(stderr, "iwht full %d:", full_dbg - 1);
-            for (int q = 0; q < 16; ++q) fprintf(stderr, " %d", coeffs[q]);
-            fprintf(stderr, "\n");
-        }
-    }
-#endif
     for (i = 0; i < 4; ++i) {
         int32_t a = coeffs[4 * 0 + i] >> QWAV1_UNIT_QUANT_SHIFT;
         int32_t c = coeffs[4 * 1 + i] >> QWAV1_UNIT_QUANT_SHIFT;
@@ -67,11 +56,6 @@ static void av1_iwht4x4_16_add(uint16_t *dst, int stride,
         c = e - c;
         a -= b;
         d += c;
-#ifdef QWAV1_TRACE
-        if (i == 0)
-            fprintf(stderr, "iwht tmp0 %d %d %d %d dst0=%u a=%d\n", tmp[0],
-                    tmp[4], tmp[8], tmp[12], dst[0], a);
-#endif
         dst[stride * 0 + row] = (uint16_t)av1_clip_pixel(dst[stride * 0 + row] + a,
                                                          max_value);
         dst[stride * 1 + row] = (uint16_t)av1_clip_pixel(dst[stride * 1 + row] + b,
@@ -124,18 +108,6 @@ void qwav1_inverse_transform_add(QwAv1DecoderState *state, int plane, int x,
     p = &state->image.planes[plane];
     if (!p->data || x < 0 || y < 0 || x >= p->width || y >= p->height)
         return;
-#ifdef QWAV1_TRACE
-    {
-        static int dbg;
-        if (dbg < 200) {
-            ++dbg;
-            fprintf(stderr,
-                    "av1x: plane=%d x=%d y=%d eob=%d c0=%d before=%u\n", plane,
-                    x, y, state->eob, state->coeffs[0],
-                    p->data[(size_t)y * p->stride + x]);
-        }
-    }
-#endif
     if (x + 4 <= p->width + QWAV1_PLANE_PAD &&
         y + 4 <= p->height + QWAV1_PLANE_PAD) {
         if (state->eob <= 0) {

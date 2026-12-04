@@ -245,8 +245,6 @@ static void dequant(const QwReconCoeff *c, int n, int qp, int log2_size, int32_t
             v <<= -right_shift;
         }
         if (qw_dq_dbg && i < 4)
-            fprintf(stderr, "DQDBG i=%d lev=%d vpre=%lld rs=%d\n", i, c[i].val,
-                    (long long)v, right_shift);
         if (v < -32768) v = -32768;
         if (v > 32767) v = 32767;
         coeff[c[i].pos] = (int32_t)v;
@@ -262,21 +260,7 @@ static void tu_residual(const QwReconTu *tu, const QwReconCoeff *co, int log2_si
     qw_dq_dbg = (tu->x == 160 && tu->y == 28);
     dequant(co, tu->n, tu->qp, log2_size, coeff);
     qw_dq_dbg = 0;
-    if (getenv("QW_TU0DBG") && tu->x == 0 && tu->y == 0) {
-        int q;
-        int mx = 0;
-        for (q = 0; q < 16; ++q) { int av = coeff[q] < 0 ? -coeff[q] : coeff[q]; if (av > mx) mx = av; }
-        fprintf(stderr, "DBG dqmax=%d dq0=%d dq1=%d\n", mx, coeff[0], coeff[1]);
-    }
     idct_block(coeff, log2_size, (tu->cidx == 0 && log2_size == 2), out);
-    if (getenv("QW_TU0DBG") && tu->x == 0 && tu->y == 0) {
-        int q;
-        fprintf(stderr, "DBG tu0 n=%d qp=%d pos0=%d val0=%d res0=%d\n", tu->n, tu->qp,
-                tu->n ? co[0].pos : -1, tu->n ? co[0].val : 0, out[0]);
-        for (q = 0; q < 16; ++q) fprintf(stderr, "DBG res[%d]=%d\n", q, out[q]);
-        for (q = 0; q < tu->n && q < 4; ++q)
-            fprintf(stderr, "DBG tu0 co[%d]=%d@%d\n", q, co[q].val, co[q].pos);
-    }
 }
 
 /* ---------------- intra prediction (luma) ---------------- */
@@ -372,14 +356,6 @@ static void predict_luma(uint8_t *pic, int stride, int w, int h, int x, int y, i
             if (!avail[i]) border[i] = border[i - 1];
     }
 
-    if (getenv("QW_CB") && is_luma == 0 && x == 28 && y == 0) {
-        int q;
-        fprintf(stderr, "CB bord:");
-        for (q = -4; q <= 4; ++q) fprintf(stderr, " %d", border[q]);
-        fprintf(stderr, " av:");
-        for (q = -4; q <= 4; ++q) fprintf(stderr, "%d", avail[q]);
-        fprintf(stderr, "\n");
-    }
 
     /* reference sample smoothing */
     if (mode != 1 && n != 4) {
@@ -507,11 +483,6 @@ static void predict_luma(uint8_t *pic, int stride, int w, int h, int x, int y, i
             }
         }
     }
-    if (getenv("QW_PDBG") && ((y == 0 && (x == 64 || x == 128 || x == 152 || x == 596 || (x >= 8 && x <= 32))) || (y == 64 && x == 0) || (y == 128 && (x == 0 || x == 16 || x == 24 || x == 28 || x == 32)) || (x == 192 && (y == 0 || y == 4)) || (x == 160 && y == 28) || (x == 288 && y == 128))) {
-        fprintf(stderr, "PDBG x=%d y=%d n=%d mode=%d row0=", x, y, n, mode);
-        for (i = 0; i < n; ++i) fprintf(stderr, "%s%d", i ? "," : "", pic[y * stride + x + i]);
-        fprintf(stderr, "\n");
-    }
 }
 
 
@@ -600,9 +571,6 @@ static void qw_db_luma_edge(uint8_t *plane, int stride, int x, int y,
     }
     dEp = (dp < ((beta + (beta >> 1)) >> 3)) ? 1 : 0;
     dEq = (dq < ((beta + (beta >> 1)) >> 3)) ? 1 : 0;
-    if (getenv("QW_DBDEC") && dE != 0)
-        fprintf(stderr, "REFDBDEC %d %d %d beta=%d tc=%d dE=%d dEp=%d dEq=%d\n",
-                x, y, vertical ? 1 : 0, beta, tc, dE, dEp, dEq);
     for (k = 0; k < 4; ++k) {
         int p0, p1, p2, p3, q0, q1, q2, q3;
         if (vertical) {
@@ -682,9 +650,6 @@ static void qw_db_chroma_edge(uint8_t *plane, int stride, int x, int y,
     int qP_i = qw_db_clip3(0, 51, ((qp_p + qp_q + 1) >> 1) + qp_off);
     int qp_c = qw_db_chroma_qp(qP_i);
     int tc = qw_db_tc[qw_db_clip3(0, 53, qp_c + 2)];
-    if (getenv("QW_CDEC") && tc > 0)
-        fprintf(stderr, "REFCDEC %d %d %d %c qp=%d tc=%d\n", x, y,
-                vertical ? 1 : 0, qp_off == 0 ? '?' : '?', qp_c + 2, tc);
     int k;
     uint8_t *ptr = plane + (size_t)y * stride + x;
     if (tc == 0) return;
@@ -754,34 +719,6 @@ static void qw_db_apply(QwHevcRecon *r)
                     if (cx < gw && yg < gh) eh[yg * gw + cx] = 1;
         }
     }
-    if (getenv("QWDUMPQP")) {
-        FILE *f = fopen("ours_qp.bin", "wb");
-        int hdr[2];
-        hdr[0] = gw;
-        hdr[1] = gh;
-        if (f) {
-            fwrite(hdr, sizeof(int), 2, f);
-            for (gy = 0; gy < gh; ++gy)
-                for (gx = 0; gx < gw; ++gx) fputc(qp8[gy * gw + gx], f);
-            fclose(f);
-        }
-    }
-    if (getenv("QWDUMPBS")) {
-        int which;
-        for (which = 0; which < 2; ++which) {
-            const uint8_t *map = which ? eh : ev;
-            FILE *f = fopen(which ? "ours_h.bin" : "ours_v.bin", "wb");
-            int hdr[2];
-            if (!f) continue;
-            hdr[0] = gw;
-            hdr[1] = gh;
-            fwrite(hdr, sizeof(int), 2, f);
-            for (gy = 0; gy < gh; ++gy)
-                for (gx = 0; gx < gw; ++gx)
-                    fputc(map[gy * gw + gx] ? 2 : 0, f);
-            fclose(f);
-        }
-    }
     /* luma vertical edges, then horizontal edges.  Each filter call
      * processes a 4-line segment, so an 8x8 cell needs two calls. */
     for (gy = 0; gy < gh; ++gy) {
@@ -797,8 +734,7 @@ static void qw_db_apply(QwHevcRecon *r)
             }
         }
     }
-    if (!getenv("QW_NOH"))
-    for (gy = 1; gy < gh; ++gy) {
+for (gy = 1; gy < gh; ++gy) {
         for (gx = 0; gx < gw; ++gx) {
             int sub;
             if (!eh[gy * gw + gx]) continue;
@@ -848,10 +784,6 @@ static void qw_db_apply(QwHevcRecon *r)
             }
         }
     }
-    if (getenv("QW_DBSTATS"))
-        fprintf(stderr, "DBSTATS edges=%ld strong=%ld dEp=%ld dEq=%ld\n",
-                qw_db_stats_edges, qw_db_stats_strong, qw_db_stats_dep,
-                qw_db_stats_deq);
     free(qp8); free(ev); free(eh);
 }
 
@@ -867,15 +799,12 @@ int qwhevc_recon_finish(QwHevcRecon *r)
             if (q > qmax) qmax = q;
             if (r->tus[t].n > 200) big++;
         }
-        fprintf(stderr, "DBG qp %d..%d ntu=%zu bigtus=%d\n", qmin, qmax, r->ntu, big);
     }
     for (ci = 0; ci < r->ncu; ++ci) {
         QwReconCu *cu = &r->cus[ci];
         int size = 1 << cu->log2;
         int pbs = size / 2;
         size_t t;
-        if (getenv("QW_CUID"))
-            fprintf(stderr, "CUID %zu %d %d %d\n", ci, cu->x, cu->y, cu->part);
         for (t = 0; t < cu->ntu; ++t) {
             QwReconTu *tu = &r->tus[cu->tu_off + t];
             QwReconTu tucopy = *tu;
@@ -931,31 +860,7 @@ int qwhevc_recon_finish(QwHevcRecon *r)
             predict_luma(plane, stride, stride, (tu->cidx == 0 ? r->h : r->ch),
                          pxx, pyy, ts, mode, grid, gw, gh, r->strong_smoothing,
                          tu->cidx == 0);
-            if (getenv("QW_CDBG2") && tu->cidx != 0 && pxx == 28 && pyy == 0) {
-                int q;
-                fprintf(stderr, "CD2 x=%d y=%d mode=%d n=%d pred=", pxx, pyy, mode, tu->n);
-                for (q = 0; q < 4; q++)
-                    fprintf(stderr, "%s%d", q ? "," : "", plane[q % 4 >= 0 ? pyy * stride + pxx + q : 0]);
-                fprintf(stderr, "\n");
-            }
-            if (getenv("QW_CDBG") && tu->cidx != 0 && pxx >= 80 && pxx <= 100 && pyy >= 30 && pyy <= 45)
-                fprintf(stderr, "CDBG lumax=%d lumay=%d cidx=%d nT=%d mode=%d n=%d\n",
-                        pxx * 2, pyy * 2, tu->cidx, ts, mode, tu->n);
-            if (getenv("QW_CB2") && tu->cidx == 1 && pxx == 24 && pyy == 116) {
-                int q;
-                fprintf(stderr, "CB2 mode=%d cmode=%d part=%d m0=%d m1=%d m2=%d m3=%d pred:",
-                        mode, cu->cmode, cu->part, cu->modes[0], cu->modes[1], cu->modes[2],
-                        cu->modes[3]);
-                for (q = 0; q < 8; q++) fprintf(stderr, " %d", plane[q < 4 ? pyy * stride + pxx + q
-                                                                        : (pyy + 1) * stride + pxx + q - 4]);
-                fprintf(stderr, "\n");
-            }
             tu_residual(&tucopy, &r->co[tu->coeff_off], tu->log2, res);
-            if (getenv("QW_CD3") && tu->cidx == 1 && pxx == 24 && pyy == 116)
-                fprintf(stderr, "CD3 qp=%d n=%d ts=%d res=%d,%d,%d,%d,%d\n", tucopy.qp, tu->n, ts,
-                        res[0], res[1], res[2], res[3], res[4]);
-            if (getenv("QW_CDBG") && tu->cidx != 0 && pxx >= 80 && pxx <= 100 && pyy >= 30 && pyy <= 45)
-                fprintf(stderr, "CDBG res0=%d mode=%d\n", res[0], mode);
             for (yy = 0; yy < ts; ++yy)
                 for (xx = 0; xx < ts; ++xx) {
                     int qx = pxx + xx, qy = pyy + yy;
@@ -966,13 +871,6 @@ int qwhevc_recon_finish(QwHevcRecon *r)
         }
     }
     qw_db_apply(r);
-    if (getenv("QW_ENDDBG")) {
-        int a, b;
-        fprintf(stderr, "DBG end:");
-        for (a = 0; a < 4; ++a)
-            for (b = 0; b < 4; ++b) fprintf(stderr, " %d", r->y[a * r->w + b]);
-        fprintf(stderr, "\n");
-    }
     return 1;
 }
 

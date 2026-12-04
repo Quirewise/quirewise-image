@@ -25,7 +25,5 @@ int qwhevc_cabac_bypass(QwHevcCabac *c);
 int qwhevc_cabac_term(QwHevcCabac *c);
 int qwhevc_cabac_fl_bypass(QwHevcCabac *c, int n);
 int qwhevc_cabac_tu(QwHevcCabac *c, uint8_t *ctx, int c_max);
-void qwhevc_cabac_set_tag(const char *tag);
-long qwhevc_cabac_bin_count(void);
 
 #endif

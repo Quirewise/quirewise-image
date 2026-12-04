@@ -13,9 +13,6 @@
 #include "av1_pred_tables.h"
 
 #include <string.h>
-#ifdef QWAV1_TRACE
-#include <stdio.h>
-#endif
 
 #define QWAV1_MAX_PRED_EDGE (2 * QWAV1_MAX_TX_SIZE + 2)
 
@@ -146,18 +143,6 @@ static void av1_apply_cfl(QwAv1DecoderState *state, int plane, int x, int y,
     }
     avg = (sum + (1 << (av1_log2_size(w) + av1_log2_size(h) - 1))) >>
           (av1_log2_size(w) + av1_log2_size(h));
-    if (getenv("OURCFL2") && plane == 1 && x == 0 && y == 4) {
-        fprintf(stderr, "OURCFL2 alpha=%d dc0=%d ac:", alpha,
-                dst->data[(size_t)y * dst->stride + x]);
-        for (int q = 0; q < 16; ++q) fprintf(stderr, " %d", l[q]);
-        fprintf(stderr, " avg=%d\n", avg);
-    }
-    if (getenv("OURCFL") && plane == 1 && x == 8 && y == 8)
-        fprintf(stderr,
-                "OURCFL p=%d x=%d y=%d w=%d h=%d alpha=%d avg=%d l0=%d l1=%d "
-                "dc0=%d\n",
-                plane, x, y, w, h, alpha, avg, l[0], l[1],
-                dst->data[(size_t)y * dst->stride + x]);
     for (int i = 0; i < h; ++i) {
         for (int j = 0; j < w; ++j) {
             int dc = dst->data[(size_t)(y + i) * dst->stride + x + j];
@@ -362,37 +347,16 @@ void qwav1_predict_intra_block(QwAv1DecoderState *state, int plane, int x,
                 }
             }
         }
-#ifdef QWAV1_TRACE
-        if (x == 24 && y == 0 && plane == 0) {
-            fprintf(stderr, "OURFI mode=%d:", filter_intra_mode);
-            for (int q = 0; q < 8; ++q)
-                fprintf(stderr, " %u",
-                        p->data[(size_t)y * p->stride + x + q]);
-            fprintf(stderr, "\n");
-        }
-#endif
         return;
     }
 
     if (mode == DC_PRED) {
         int sum = 0;
-        if (getenv("DCDBG") && plane == 1 && x == 0 && y == 4)
-            fprintf(stderr, "DCDBG x=%d y=%d w=%d h=%d aa=%d al=%d left0..7="
-                    "%d %d %d %d %d %d %d %d\n", x, y, w, h, have_above,
-                    have_left, left[0], left[1], left[2], left[3], left[4],
-                    left[5], left[6], left[7]);
         if (have_above && have_left) {
             for (int k = 0; k < w; ++k) sum += above[k];
             for (int k = 0; k < h; ++k) sum += left[k];
             sum += (w + h) >> 1;
             sum /= (w + h);
-#ifdef QWAV1_TRACE
-            if (x == 24 && y == 0 && plane == 0)
-                fprintf(stderr,
-                        "DC12,8 above=%d,%d,%d,%d left=%d,%d,%d,%d sum=%d\n",
-                        above[0], above[1], above[2], above[3], left[0],
-                        left[1], left[2], left[3], sum);
-#endif
         } else if (have_left) {
             for (int k = 0; k < h; ++k) sum += left[k];
             sum = av1_clip_pixel((sum + (h >> 1)) >> av1_log2_size(h),
@@ -429,12 +393,6 @@ void qwav1_predict_intra_block(QwAv1DecoderState *state, int plane, int x,
 
     if (mode == SMOOTH_PRED || mode == SMOOTH_V_PRED ||
         mode == SMOOTH_H_PRED) {
-        if (getenv("OURSMP") && plane == 1 && x == 4 && y == 4) {
-            fprintf(stderr, "OURSMP above:%d %d %d %d left:%d %d %d %d "
-                    "aa=%d al=%d\n", above[0], above[1], above[2], above[3],
-                    left[0], left[1], left[2], left[3], have_above,
-                    have_left);
-        }
         int log2w = av1_log2_size(w);
         int log2h = av1_log2_size(h);
         const uint16_t *wx = qwav1_sm_weights[log2w - 2];
@@ -464,20 +422,9 @@ void qwav1_predict_intra_block(QwAv1DecoderState *state, int plane, int x,
         return;
     }
 
-    if (getenv("OURD45") && plane == 0 && x == 0 && y == 4) {
-        fprintf(stderr, "OURD45 above:%d %d %d %d %d %d %d %d left:%d %d %d "
-                "%d %d %d %d %d\n", above[0], above[1], above[2], above[3],
-                above[4], above[5], above[6], above[7], left[0], left[1],
-                left[2], left[3], left[4], left[5], left[6], left[7]);
-    }
     if (mode == PAETH_PRED) {
         for (int i = 0; i < h; ++i) {
             for (int j = 0; j < w; ++j) {
-#ifdef QWAV1_TRACE
-                if (x == 24 && y == 0 && plane == 0 && i == 0 && j < 2)
-                    fprintf(stderr, "PAETHDBG above0=%d left0=%d am1=%d\n",
-                            above[j], left[i], above[-1]);
-#endif
                 int base_v = above[j] + left[i] - above[-1];
                 int p_left = base_v > left[i] ? base_v - left[i]
                                               : left[i] - base_v;
@@ -502,19 +449,6 @@ void qwav1_predict_intra_block(QwAv1DecoderState *state, int plane, int x,
     /* Directional prediction. */
     {
         int angle = qwav1_mode_to_angle[mode] + angle_delta * 3;
-#ifdef QWAV1_TRACE
-        if (x == 16 && y == 8 && plane == 0 && w == 8 && h == 8)
-            fprintf(stderr, "RAW5=%d RAW0=%d ANG=%d\n", above[5], above[0],
-                    angle);
-        if (x == 24 && y == 0 && plane == 0)
-            fprintf(stderr, "PREDDBG mode=%d above=%d left0=%d left1=%d a-1=%d\n",
-                    mode, above[0], left[0], left[1], above[-1]);
-#endif
-#ifdef QWAV1_TRACE
-        if (x == 28 && y == 0 && plane == 0)
-            fprintf(stderr, "EDGE left: %d %d %d %d angle=%d\n", left[0],
-                    left[1], left[2], left[3], angle);
-#endif
         if (angle < 0) angle += 360;
         if (angle >= 360) angle -= 360;
         if (angle < 90) {
@@ -577,23 +511,6 @@ void qwav1_predict_intra_block(QwAv1DecoderState *state, int plane, int x,
                 }
             }
         }
-#ifdef QWAV1_TRACE
-        if (plane == 0 && w == 8 && h == 8 && angle > 0 && angle < 90) {
-            static int ourp_dbg;
-            if (ourp_dbg < 3) {
-                ++ourp_dbg;
-                fprintf(stderr, "OURP p=%d:", angle);
-                for (int q = 0; q < 8; ++q)
-                    fprintf(stderr, " %u",
-                            p->data[(size_t)y * p->stride + x + q]);
-                fprintf(stderr, "\n");
-                fprintf(stderr, "OURARR:");
-                for (int q = -1; q < 17; ++q)
-                    fprintf(stderr, " %d", above[q]);
-                fprintf(stderr, "\n");
-            }
-        }
-#endif
     }
 }
 

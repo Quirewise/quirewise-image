@@ -131,6 +131,71 @@ static void avif_convert_yuv(const QwAv1Image *image, uint8_t *rgb)
     }
 }
 
+int qwimage_avif_decode_yuv8(const void *data, size_t size, uint8_t **out,
+                            size_t *out_size, uint32_t *out_width,
+                            uint32_t *out_height)
+{
+    QwHeifImageInfo info;
+    QwAv1Image image;
+    uint8_t *buf;
+    size_t total;
+    int width, height, cw, ch, plane;
+
+    if (!data || !size || !out || !out_size || !out_width || !out_height)
+        return QW_STATUS_ERR_INVALID_ARGUMENT;
+    *out = NULL;
+    *out_size = 0;
+    memset(&info, 0, sizeof(info));
+    if (!qwimage_heif_extract(data, size, qwimage_heif_fourcc("av01"), &info))
+        return QW_STATUS_ERR_FORMAT;
+    if (!info.payload || !info.payload_size) return QW_STATUS_ERR_FORMAT;
+    memset(&image, 0, sizeof(image));
+    if (!qwav1_decode_image(info.payload, info.payload_size, &image))
+        return QW_STATUS_ERR_FORMAT;
+    if (image.bit_depth != 8 || image.num_planes < 1 || image.width <= 0 ||
+        image.height <= 0) {
+        qwav1_image_free(&image);
+        return QW_STATUS_ERR_UNSUPPORTED;
+    }
+    width = image.width;
+    height = image.height;
+    cw = image.num_planes > 1 ? width >> image.subsampling_x : 0;
+    ch = image.num_planes > 1 ? height >> image.subsampling_y : 0;
+    total = (size_t)width * (size_t)height;
+    if (image.num_planes > 1) {
+        if (!qwimage_checked_size_mul((size_t)cw, (size_t)ch, &total)) {
+            qwav1_image_free(&image);
+            return QW_STATUS_ERR_FORMAT;
+        }
+        total = (size_t)width * (size_t)height + 2u * total;
+    }
+    buf = (uint8_t *)malloc(total ? total : 1u);
+    if (!buf) {
+        qwav1_image_free(&image);
+        return QW_STATUS_ERR_OUT_OF_MEMORY;
+    }
+    {
+        size_t offset = 0;
+        for (plane = 0; plane < image.num_planes; ++plane) {
+            int pw = (plane == 0) ? width : cw;
+            int ph = (plane == 0) ? height : ch;
+            int row;
+            for (row = 0; row < ph; ++row) {
+                const uint16_t *src = image.planes[plane].data +
+                                      (size_t)row * image.planes[plane].stride;
+                int c;
+                for (c = 0; c < pw; ++c) buf[offset++] = (uint8_t)src[c];
+            }
+        }
+    }
+    qwav1_image_free(&image);
+    *out = buf;
+    *out_size = total;
+    *out_width = (uint32_t)width;
+    *out_height = (uint32_t)height;
+    return QW_STATUS_OK;
+}
+
 int qwimage_avif_decode_page(const void *data, size_t size,
                              QwBasePageImage *out_page)
 {
@@ -150,33 +215,6 @@ int qwimage_avif_decode_page(const void *data, size_t size,
     memset(&image, 0, sizeof(image));
     if (!qwav1_decode_image(info.payload, info.payload_size, &image))
         return QW_STATUS_ERR_FORMAT;
-    if (getenv("DUMPYUV")) {
-        FILE *fy = fopen("our_yuv.bin", "wb");
-        int pl;
-        if (fy) {
-            for (pl = 0; pl < image.num_planes; ++pl) {
-                int pw = image.width >> (pl ? image.subsampling_x : 0);
-                int ph = image.height >> (pl ? image.subsampling_y : 0);
-                int r;
-                for (r = 0; r < ph; ++r) {
-                    const uint16_t *src = image.planes[pl].data +
-                                          (size_t)r * image.planes[pl].stride;
-                    int c;
-                    for (c = 0; c < pw; ++c) {
-                        uint8_t v = (uint8_t)src[c];
-                        fwrite(&v, 1, 1, fy);
-                    }
-                }
-            }
-            fclose(fy);
-        }
-    }
-    if (getenv("AVIFINFO"))
-        fprintf(stderr,
-                "AVIFINFO %dx%d planes=%d bd=%d full=%d matrix=%d sub=%d/%d\n",
-                image.width, image.height, image.num_planes, image.bit_depth,
-                image.full_range, image.matrix_coefficients,
-                image.subsampling_x, image.subsampling_y);
     if (image.bit_depth != 8 || image.num_planes < 1 ||
         image.width <= 0 || image.height <= 0) {
         qwav1_image_free(&image);

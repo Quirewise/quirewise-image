@@ -419,9 +419,6 @@ static void av1_read_sgrproj_filter(QwAv1DecoderState *st, int plane,
     }
     st->rest_ref_xqd[plane][0] = unit->xqd[0];
     st->rest_ref_xqd[plane][1] = unit->xqd[1];
-    if (getenv("OURSGRP"))
-        fprintf(stderr, "OURSGRP p%d ep=%d xqd=%d,%d\n", plane,
-                (int)unit->ep, (int)unit->xqd[0], (int)unit->xqd[1]);
 }
 
 #define QWAV1_WIENER_TAP0_MINV (-5)
@@ -501,7 +498,6 @@ static void av1_read_lr_units(QwAv1DecoderState *st, int row, int col,
 {
     int sb = st->seq->use_128x128_superblock ? BLOCK_128X128 : BLOCK_64X64;
     int sb_w, sb_h;
-    if (getenv("QWAV1_NOLRREAD")) return;
     if (bsize != sb) return;
     sb_w = qwav1_mi_size_wide[bsize] * 4;
     sb_h = qwav1_mi_size_high[bsize] * 4;
@@ -535,10 +531,6 @@ static void av1_read_lr_units(QwAv1DecoderState *st, int row, int col,
                 if (type == 3) {
                     int sym = (int)qwimage_range_read_symbol(
                         &st->range, st->cdf.switchable_restore_cdf, 3);
-                    if (getenv("LRVAL"))
-                        fprintf(stderr, "LRVAL p%d ux=%d uy=%d sym=%d tell=%zu\n",
-                                plane, ux, uy, sym,
-                                qwimage_range_tell(&st->range));
                     if (sym == 1) {
                         unit->type = 1;
                         av1_read_wiener_filter(
@@ -580,15 +572,6 @@ static int av1_read_partition(QwAv1DecoderState *state, int row, int col,
                               int has_rows, int has_cols, int bsize)
 {
     int ctx = av1_partition_context(state, row, col, bsize);
-#ifdef QWAV1_TRACE
-    fprintf(stderr, "av1: partition at %d,%d bsize=%d ctx=%d\n", row, col,
-            bsize, ctx);
-    fflush(stderr);
-#endif
-    if (getenv("PARTALL"))
-        fprintf(stderr, "OPART %d %d bs=%d ctx=%d c0=%d tell=%zu\n", row, col,
-                bsize, ctx, state->cdf.partition_cdf[ctx][0],
-                qwimage_range_tell(&state->range));
     if (!has_rows && !has_cols) return PARTITION_SPLIT;
     if (has_rows && has_cols) {
         return qwimage_range_read_symbol(&state->range,
@@ -980,20 +963,12 @@ static int av1_read_coeffs_txb(QwAv1DecoderState *state, int plane,
         &state->range,
         &state->cdf.txb_skip_cdf[state->q_ctx][txs_ctx][txb_ctx.txb_skip_ctx][0],
         2);
-    if (getenv("TXBDBG") && state->blocks_decoded == 2 && plane == 0)
-        fprintf(stderr, "OURTXB az=%d ctx=%d tell=%d\n", all_zero,
-                txb_ctx.txb_skip_ctx, (int)qwimage_range_tell(&state->range));
     if (all_zero) {
         *out_cul_level = 0;
         state->eob = 0;
         state->tx_type = DCT_DCT;
-        ++state->tx_blocks;
-        ++state->tx_by_plane[plane];
         return !state->range.error;
     }
-    ++state->tx_blocks;
-    ++state->tx_by_plane[plane];
-    ++state->nonzero_tx;
 
     if (plane == 0) {
         int set_type;
@@ -1040,14 +1015,6 @@ static int av1_read_coeffs_txb(QwAv1DecoderState *state, int plane,
 
     eob_multi_size = qwav1_txsize_log2_minus4[tx_size];
     eob_multi_ctx = tx_class == 0 ? 0 : 1;
-#ifdef QWAV1_TRACE
-    fprintf(stderr,
-            "av1: eobpre p=%d tx=%d q_ctx=%d pt=%d ms=%d mc=%d txc=%d "
-            "txbctx=%d tell=%zu\n",
-            plane, tx_size, state->q_ctx, plane_type, eob_multi_size,
-            eob_multi_ctx, tx_class, txb_ctx.txb_skip_ctx,
-            qwimage_range_tell(&state->range));
-#endif
     {
         uint16_t *cdf;
         int nsyms;
@@ -1105,13 +1072,6 @@ static int av1_read_coeffs_txb(QwAv1DecoderState *state, int plane,
             return 0;
         }
         state->eob = eob;
-        if ((unsigned)eob > state->max_eob) state->max_eob = (unsigned)eob;
-#ifdef QWAV1_TRACE
-        if (state->tx_blocks < 12)
-            fprintf(stderr,
-                    "av1: tx p=%d tx=%d eob_pt=%d eob=%d tell=%zu\n", plane,
-                    tx_size, eob_pt, eob, qwimage_range_tell(&state->range));
-#endif
     }
     {
         int qindex = state->frame->delta_q_present
@@ -1129,10 +1089,6 @@ static int av1_read_coeffs_txb(QwAv1DecoderState *state, int plane,
         int qac = QWAV1_MAX(0, QWAV1_MIN(255, qindex + ac_delta));
         dequant_dc = qwav1_dc_qlookup[bd_index][qdc];
         dequant_ac = qwav1_ac_qlookup[bd_index][qac];
-        if (getenv("DQ2"))
-            fprintf(stderr,
-                    "DQ2 plane=%d q=%d qdc=%d qac=%d dc=%d ac=%d\n", plane,
-                    qindex, qdc, qac, (int)dequant_dc, (int)dequant_ac);
     }
 
     /* EOB coefficient. */
@@ -1241,13 +1197,6 @@ static int av1_read_coeffs_txb(QwAv1DecoderState *state, int plane,
         dqv = c == 0 ? dequant_dc : dequant_ac;
         if (iqm)
             dqv = (iqm[pos] * dqv + (1 << 4)) >> 5;
-        if (getenv("QMDBG") && plane == 0 && c < 3 && above_col == 2 &&
-            left_row == 2)
-            fprintf(stderr,
-                    "QMDBG c=%d pos=%d tx=%d dc=%d ac=%d i0=%d iqm=%d level=%d "
-                    "dqv=%d\n",
-                    c, pos, tx_size, dequant_dc, dequant_ac,
-                    iqm ? (int)iqm[0] : -1, iqm ? 1 : 0, level, dqv);
         dq = (int64_t)level * dqv;
         dq = (dq & 0xffffff) >> shift;
         if (sign) dq = -dq;
@@ -1359,10 +1308,6 @@ static int av1_palette_cache(QwAv1DecoderState *state, int row, int col,
     }
     while (an-- > 0) av1_palette_add(cache, &n, ac[ai++]);
     while (ln-- > 0) av1_palette_add(cache, &n, lc[li++]);
-    if (getenv("PALDBG") && row == 0)
-        fprintf(stderr, "OURCACHE col=%d nc=%d c=%d,%d,%d,%d tell=%d\n", col,
-                n, cache[0], cache[1], cache[2], cache[3],
-                (int)qwimage_range_tell(&state->range));
     return n;
 }
 
@@ -1517,26 +1462,8 @@ static int av1_palette_color_ctx(const uint8_t *map, int stride, int r, int c,
     }
     for (int i = 0; i < 3; ++i) hash += scores[i] * mult[i];
     (void)inv;
-    if (hash < 0 || hash > 8 || lookup[hash] < 0) {
-        fprintf(stderr,
-                "BADCTX r=%d c=%d n=%d hash=%d neigh=%d,%d,%d scores=%d,%d,%d\n",
-                r, c, n, hash, neighbors[0], neighbors[1], neighbors[2],
-                scores[0], scores[1], scores[2]);
-        abort();
-    }
+    if (hash < 0 || hash > 8 || lookup[hash] < 0) return 0;
     return lookup[hash];
-}
-
-static void av1_palette_canary(const uint8_t *map, int w, int h, int plane,
-                              int row, int col)
-{
-    size_t n = (size_t)w * h;
-    for (int i = 0; i < 32; ++i)
-        if (map[n + i] != 0xA5) {
-            fprintf(stderr, "BADCAN plane=%d row=%d col=%d w=%d h=%d off=%d\n",
-                    plane, row, col, w, h, i);
-            abort();
-        }
 }
 
 static void av1_decode_palette_tokens(QwAv1DecoderState *state,
@@ -1576,11 +1503,7 @@ static void av1_decode_palette_tokens(QwAv1DecoderState *state,
             int idx = qwimage_range_read_symbol(
                 &state->range,
                 pal_cdf, n);
-            if (r < 0 || r >= h || j < 0 || j >= w) {
-                fprintf(stderr, "BADMAP r=%d c=%d h=%d w=%d n=%d idx=%d\n", r,
-                        j, h, w, n, idx);
-                abort();
-            }
+            if (r < 0 || r >= h || j < 0 || j >= w) continue;
             map[r * stride + j] = order[idx];
         }
     }
@@ -1599,7 +1522,6 @@ static void av1_palette_predict(QwAv1DecoderState *state, QwAv1BlockInfo *info,
                                 const uint8_t *map_y, int stride_y,
                                 const uint8_t *map_uv, int stride_uv)
 {
-    if (getenv("NOPAINT")) return;
     int plane_w[3], plane_h[3];
     for (int plane = 0; plane < state->num_planes; ++plane) {
         int ssx = plane ? state->seq->subsampling_x : 0;
@@ -1615,26 +1537,14 @@ static void av1_palette_predict(QwAv1DecoderState *state, QwAv1BlockInfo *info,
         if (x0 + w > p->width) w = p->width - x0;
         if (y0 + h > p->height) h = p->height - y0;
         if (w <= 0 || h <= 0) continue;
-        if (getenv("PALDBG") && row == 0 && col == 0 && plane == 0) {
-            fprintf(stderr, "PALDBG bsize=%d n=%d w=%d h=%d colors=", bsize,
-                    info->palette_size[0], w, h);
-            for (int k = 0; k < info->palette_size[0]; ++k)
-                fprintf(stderr, "%d,", info->palette_colors[k]);
-            fprintf(stderr, " map0=%d,%d,%d,%d\n", map[0], map[1], map[2],
-                    map[3]);
-        }
         for (int i = 0; i < h; ++i) {
             for (int j = 0; j < w; ++j) {
                 int idx = map[i * stride + j];
                 int cidx = (plane == 0) ? idx : (plane == 1 ? 8 + idx
                                                            : 16 + idx);
                 if (x0 + j >= p->width || y0 + i >= p->height || cidx < 0 ||
-                    cidx >= 24) {
-                    fprintf(stderr,
-                            "BADPRED pl=%d x=%d y=%d w=%d h=%d cidx=%d\n", plane,
-                            x0 + j, y0 + i, p->width, p->height, cidx);
-                    abort();
-                }
+                    cidx >= 24)
+                    continue;
                 p->data[(size_t)(y0 + i) * p->stride + x0 + j] =
                     info->palette_colors[cidx];
             }
@@ -1782,9 +1692,6 @@ static int av1_decode_block(QwAv1DecoderState *state, int row, int col,
     QwAv1BlockInfo info;
     QwAv1BlockInfo *above = av1_avail_up(state, row)
         ? av1_block_at(state, row - 1, col) : NULL;
-    if (getenv("BLKDBG") && row < 4 && col < 12)
-        fprintf(stderr, "OURBLK %d %d bs=%d part=%d tell=%d\n", row, col,
-                bsize, partition, (int)qwimage_range_tell(&state->range));
     QwAv1BlockInfo *left = av1_avail_left(state, col)
         ? av1_block_at(state, row, col - 1) : NULL;
     int num_planes = state->num_planes;
@@ -1794,23 +1701,12 @@ static int av1_decode_block(QwAv1DecoderState *state, int row, int col,
     int angle_delta_uv = 0;
     (void)partition;
 
-    if (getenv("BLKPOS") && row >= 16)
-        fprintf(stderr, "BLKPOS enter row=%d col=%d bs=%d\n", row, col, bsize);
     memset(&info, 0, sizeof(info));
     info.coded = 1;
     info.bsize = (uint8_t)bsize;
     info.segment_id = 0;
     info.qindex = (int16_t)state->current_qindex;
-    ++state->blocks_decoded;
-#ifdef QWAV1_TRACE
-    if (state->blocks_decoded < 40)
-        fprintf(stderr, "av1: block %u at %d,%d bsize=%d\n",
-                state->blocks_decoded, row, col, bsize);
-#endif
 
-    if (getenv("BLKTRACE"))
-        fprintf(stderr, "OBLK %d %d bs=%d tell=%zu\n", row, col, bsize,
-                qwimage_range_tell(&state->range));
     segment = 0;
     {
         int seg_cdf_num = 0, seg_pred = 0;
@@ -1832,26 +1728,11 @@ static int av1_decode_block(QwAv1DecoderState *state, int row, int col,
         if (seg_enabled && !state->frame->segmentation.segid_preskip)
             segment = av1_read_segment_id(state, seg_cdf_num, seg_pred, skip);
     }
-    if (getenv("SKIPDBG") && row == 32 && col == 0)
-        fprintf(stderr, "SKIPDBG above=%d left=%d ctx=%d skip=%d tell=%zu\n",
-                above ? above->skip : -1, left ? left->skip : -1,
-                (above && above->skip) + (left && left->skip), skip,
-                qwimage_range_tell(&state->range));
     info.skip = (uint8_t)skip;
     info.segment_id = (uint8_t)segment;
     if (state->frame->segmentation.enabled)
         info.qindex = (int16_t)av1_get_qindex_for_segment(state, segment);
-    if (getenv("SEGDBG") && row == 0)
-        fprintf(stderr, "SEGDBG col=%d seg=%d q=%d skip=%d tell=%zu\n", col,
-                segment, (int)info.qindex, skip,
-                qwimage_range_tell(&state->range));
-    if (getenv("SEGCOUNT") && skip)
-        fprintf(stderr, "SEGCOUNT skip at row=%d col=%d bs=%d\n", row, col,
-                bsize);
 
-    if (getenv("PARTDBG") && row == 0 && col == 4)
-        fprintf(stderr, "OURFIELD pre_mode tell=%d\n",
-                (int)qwimage_range_tell(&state->range));
     /* CDEF unit strength. */
     if (!state->frame->coded_lossless && !state->frame->allow_intrabc &&
         state->frame->cdef_bits > 0) {
@@ -1905,10 +1786,6 @@ static int av1_decode_block(QwAv1DecoderState *state, int row, int col,
                 int sign = qwimage_range_read_bit(&state->range);
                 abs = sign ? -abs : abs;
             }
-            if (getenv("DQDBG"))
-                fprintf(stderr, "DQDBG row=%d col=%d abs=%d cur=%d res=%d\n",
-                        row, col, abs, state->current_qindex,
-                        state->frame->delta_q_res);
             state->current_qindex += abs * state->frame->delta_q_res;
             state->current_qindex = QWAV1_MAX(1, QWAV1_MIN(255,
                                                            state->current_qindex));
@@ -1921,9 +1798,6 @@ static int av1_decode_block(QwAv1DecoderState *state, int row, int col,
         int use = (int)qwimage_range_read_symbol(
             &state->range, state->cdf.intrabc_cdf, 2);
         info.use_intrabc = (uint8_t)use;
-        if (getenv("INTRABC") && row < 8 && col < 16)
-            fprintf(stderr, "INTRABCF r=%d c=%d use=%d tell=%zu\n", row, col,
-                    use, qwimage_range_tell(&state->range));
         if (use) {
             int ref_row = 0;
             int ref_col = 0;
@@ -1947,10 +1821,6 @@ static int av1_decode_block(QwAv1DecoderState *state, int row, int col,
             info.uv_mode = UV_DC_PRED;
             info.skip = 1;
             skip = 1;
-            if (getenv("INTRABC"))
-                fprintf(stderr, "INTRABC r=%d c=%d bs=%d dv=%d,%d tell=%zu\n",
-                        row, col, bsize, dv_row, dv_col,
-                        qwimage_range_tell(&state->range));
             goto intrabc_done;
         }
     }
@@ -1961,20 +1831,9 @@ static int av1_decode_block(QwAv1DecoderState *state, int row, int col,
                                 qwav1_intra_mode_context[DC_PRED];
         int left_ctx = left ? qwav1_intra_mode_context[left->mode] :
                              qwav1_intra_mode_context[DC_PRED];
-        if (getenv("MODEDBG") && row == 32 && (col == 0 || col == 8))
-            fprintf(stderr,
-                    "OURYMODE r=%d c=%d above=%d left=%d ac=%d lc=%d cdf0=%d "
-                    "tell=%zu\n",
-                    row, col, above ? above->mode : -1,
-                    left ? left->mode : -1, above_ctx, left_ctx,
-                    state->cdf.kf_y_mode_cdf[above_ctx][left_ctx][0],
-                    qwimage_range_tell(&state->range));
         info.mode = (uint8_t)qwimage_range_read_symbol(
             &state->range, state->cdf.kf_y_mode_cdf[above_ctx][left_ctx],
             INTRA_MODES);
-        if (getenv("OURMI"))
-            fprintf(stderr, "OURMI %d %d bs=%d mode=%d uv=%d\n", row, col,
-                    bsize, info.mode, info.uv_mode);
     }
     if (qwav1_use_angle_delta(bsize) && qwav1_is_directional_mode(info.mode)) {
         angle_delta_y = qwimage_range_read_symbol(
@@ -1983,9 +1842,6 @@ static int av1_decode_block(QwAv1DecoderState *state, int row, int col,
             2 * QWAV1_MAX_ANGLE_DELTA + 1) - QWAV1_MAX_ANGLE_DELTA;
     }
     info.angle_delta[PLANE_TYPE_Y] = (int8_t)angle_delta_y;
-    if (getenv("MODEDBG") && row == 32 && (col == 0 || col == 8))
-        fprintf(stderr, "MODEDBG r=%d c=%d ymode=%d tell=%zu\n", row, col,
-                info.mode, qwimage_range_tell(&state->range));
 
     if (!state->seq->monochrome &&
         qwav1_is_chroma_reference(row, col, bsize,
@@ -2023,11 +1879,6 @@ static int av1_decode_block(QwAv1DecoderState *state, int row, int col,
             info.cfl_alpha_signs = (int8_t)joint_sign;
             info.cfl_alpha_idx = (uint8_t)((alpha_u << 4) + alpha_v);
         }
-        if (getenv("UVDBG"))
-            fprintf(stderr,
-                    "OUVUV r=%d c=%d uv=%d signs=%d idx=%d tell=%zu\n", row,
-                    col, (int)info.uv_mode, (int)info.cfl_alpha_signs,
-                    (int)info.cfl_alpha_idx, qwimage_range_tell(&state->range));
         if (qwav1_use_angle_delta(bsize) && info.uv_mode != UV_CFL_PRED &&
             info.uv_mode <= UV_D67_PRED && info.uv_mode >= UV_V_PRED) {
             int mode = info.uv_mode - UV_V_PRED + V_PRED;
@@ -2076,12 +1927,6 @@ static int av1_decode_block(QwAv1DecoderState *state, int row, int col,
                 info.palette_size[1] = (uint8_t)n;
                 av1_read_palette_colors_uv(state, row, col, info.palette_colors,
                                            n, state->bit_depth);
-                if (getenv("PALDBG") && row == 0 && col == 0)
-                    fprintf(stderr,
-                            "PALUTEL n=%d u0=%d u1=%d v0=%d v1=%d tell=%d\n", n,
-                            info.palette_colors[8], info.palette_colors[9],
-                            info.palette_colors[16], info.palette_colors[17],
-                            (int)qwimage_range_tell(&state->range));
             }
         }
     }
@@ -2110,25 +1955,21 @@ static int av1_decode_block(QwAv1DecoderState *state, int row, int col,
         if (info.palette_size[0]) {
             int w = qwav1_block_size_wide[bsize];
             int h = qwav1_block_size_high[bsize];
-            map_y = (uint8_t *)malloc((size_t)w * h + 32);
+            map_y = (uint8_t *)malloc((size_t)w * h);
             if (!map_y) return 0;
-            memset(map_y + (size_t)w * h, 0xA5, 32);
             av1_decode_palette_tokens(state, &info, row, col, 0, map_y, w, h,
                                       state->bit_depth);
-            av1_palette_canary(map_y, w, h, 0, row, col);
         }
         if (info.palette_size[1] && is_chroma_ref) {
             int w = qwav1_block_size_wide[bsize] >> state->seq->subsampling_x;
             int h = qwav1_block_size_high[bsize] >> state->seq->subsampling_y;
-            map_uv = (uint8_t *)malloc((size_t)w * h + 32);
+            map_uv = (uint8_t *)malloc((size_t)w * h);
             if (!map_uv) {
                 free(map_y);
                 return 0;
             }
-            memset(map_uv + (size_t)w * h, 0xA5, 32);
             av1_decode_palette_tokens(state, &info, row, col, 1, map_uv, w, h,
                                       state->bit_depth);
-            av1_palette_canary(map_uv, w, h, 1, row, col);
         }
         av1_palette_predict(state, &info, row, col, bsize, map_y,
                             info.palette_size[0] ? qwav1_block_size_wide[bsize]
@@ -2143,35 +1984,7 @@ static int av1_decode_block(QwAv1DecoderState *state, int row, int col,
     }
 intrabc_done:
     info.tx_size = (uint8_t)av1_read_tx_size(state, row, col, bsize, skip);
-    if (getenv("TXALL"))
-        fprintf(stderr, "OURTX %d %d bs=%d skip=%d tx=%d\n", row, col, bsize,
-                skip, info.tx_size);
-    if (getenv("TXDBG") && row == 0 && col == 0)
-        fprintf(stderr, "TXDBG bs=%d tx=%d q=%d skip=%d tell=%zu\n", bsize,
-                info.tx_size, (int)info.qindex, skip,
-                qwimage_range_tell(&state->range));
     av1_set_txfm_context(state, row, col, bsize, info.tx_size, skip);
-    if (getenv("PARTDBG") && col == 8 && row == 0)
-        fprintf(stderr, "OURYCTX above=%d left=%d ctx=%d\n",
-                above ? (int)above->mode : -1,
-                left ? (int)left->mode : -1,
-                (above ? qwav1_intra_mode_context[above->mode] : 0) +
-                    (left ? qwav1_intra_mode_context[left->mode] : 0));
-    if (getenv("PARTDBG") && (col == 8 || (row == 2 && col == 4)))
-        fprintf(stderr, "OURBLK3 skip=%d y=%d uv=%d tx=%d tell=%d\n", skip,
-                info.mode, info.uv_mode, info.tx_size,
-                (int)qwimage_range_tell(&state->range));
-    if (getenv("PARTDBG") && row == 2 && col == 0)
-        fprintf(stderr, "OURBLK2 skip=%d y=%d uv=%d tx=%d tell=%d\n", skip,
-                info.mode, info.uv_mode, info.tx_size,
-                (int)qwimage_range_tell(&state->range));
-#ifdef QWAV1_TRACE
-    if (state->blocks_decoded < 8)
-        fprintf(stderr,
-                "av1: mode skip=%d y=%d uv=%d tx=%d tell=%zu\n", skip,
-                info.mode, info.uv_mode, info.tx_size,
-                qwimage_range_tell(&state->range));
-#endif
 
         {
             int bw = qwav1_mi_size_wide[bsize];
@@ -2247,12 +2060,6 @@ intrabc_done:
                                     }
                                 }
                             }
-#ifdef QWAV1_TRACE
-                            if (plane == 1 && abs_col == 2 && abs_row == 0)
-                                fprintf(stderr,
-                                        "UDBG bsize=%d tx=%d pbsize=%d\n",
-                                        bsize, tx_size, plane_bsize);
-#endif
                             if (skip) {
                                 state->eob = 0;
                                 state->tx_type = DCT_DCT;
@@ -2299,53 +2106,7 @@ intrabc_done:
                                     }
                                     calpha = plane == 1 ? au : av;
                                 }
-                                int cfl_dc = -1;
-                                if (plane && info.uv_mode == UV_CFL_PRED) {
-                                    QwAv1Plane *pp = &state->image.planes[plane];
-                                    int csx = state->seq->subsampling_x;
-                                    int csy = state->seq->subsampling_y;
-                                    int px = (col * 4) >> csx;
-                                    int py = (row * 4) >> csy;
-                                    int bw = (qwav1_mi_size_wide[bsize] * 4) >> csx;
-                                    int bh = (qwav1_mi_size_high[bsize] * 4) >> csy;
-                                    int sum = 0;
-                                    int n_above = 0;
-                                    int n_left = 0;
-                                    if (py > 0) {
-                                        n_above = bw;
-                                        for (int j = 0; j < bw; ++j) {
-                                            int sx = px + j;
-                                            if (sx >= pp->width) sx = pp->width - 1;
-                                            sum += pp->data[(size_t)(py - 1) *
-                                                                pp->stride +
-                                                            sx];
-                                        }
-                                    }
-                                    if (px > 0) {
-                                        n_left = bh;
-                                        for (int i = 0; i < bh; ++i) {
-                                            int sy = py + i;
-                                            if (sy >= pp->height) sy = pp->height - 1;
-                                            sum += pp->data[(size_t)sy * pp->stride +
-                                                            px - 1];
-                                        }
-                                    }
-                                    if (n_above && n_left)
-                                        cfl_dc = (sum + ((bw + bh) >> 1)) /
-                                                 (bw + bh);
-                                    else if (n_above)
-                                        cfl_dc = (sum + (bw >> 1)) / bw;
-                                    else if (n_left)
-                                        cfl_dc = (sum + (bh >> 1)) / bh;
-                                    if (getenv("CFLDC") && plane == 1)
-                                        fprintf(stderr,
-                                                "CFLDC r=%d c=%d px=%d py=%d "
-                                                "bw=%d bh=%d na=%d nl=%d "
-                                                "sum=%d dc=%d\n",
-                                                row, col, px, py, bw, bh,
-                                                n_above, n_left, sum, cfl_dc);
-                                }
-                                int txw_mi = qwav1_tx_size_wide_unit[tx_size];
+                                                                int txw_mi = qwav1_tx_size_wide_unit[tx_size];
                                 int txh_mi = qwav1_tx_size_high_unit[tx_size];
                                 int har = 0;
                                 int hbl = 0;
@@ -2407,19 +2168,6 @@ intrabc_done:
                                                  ->coded)
                                         hbl = 1;
                                 }
-                                if (getenv("ARDBG") && plane == 0 &&
-                                    abs_row == 1 && abs_col == 0)
-                                    fprintf(stderr,
-                                            "ARDBG abs=%d,%d txw_mi=%d "
-                                            "tile_col_end=%d col=%d blk_bw=%d "
-                                            "bsize_at=%d har=%d\n",
-                                            abs_row, abs_col, txw_mi,
-                                            state->tile_mi_col_end, col,
-                                            blk_bw,
-                                            av1_block_at(state, abs_row - 1,
-                                                         abs_col + txw_mi)
-                                                ->bsize,
-                                            har);
                                 if (info.use_intrabc) {
                                     int sx = (abs_col * 4) + (info.dv_col >> 3);
                                     int sy = (abs_row * 4) + (info.dv_row >> 3);
@@ -2469,19 +2217,6 @@ intrabc_done:
             }
         }
     }
-#ifdef QWAV1_TRACE
-    if (state->blocks_decoded < 20)
-        fprintf(stderr,
-                "av1: block done %d,%d bs=%d skip=%d y=%d uv=%d fi=%d tx=%d ang=%d,%d tell=%zu\\n",
-                row, col, bsize, skip, info.mode, info.uv_mode,
-                info.use_filter_intra, info.tx_size, info.angle_delta[0], info.angle_delta[1],
-                qwimage_range_tell(&state->range));
-#endif
-    if (getenv("BLKPOS") && row == 16 && col == 0)
-        fprintf(stderr, "BLKPOS px=%d py=%d val=%d\n", col * 4, row * 4,
-                state->image.planes[0].data[(size_t)(row * 4) *
-                                                state->image.planes[0].stride +
-                                            col * 4]);
     return 1;
 }
 
@@ -2499,9 +2234,6 @@ static int av1_decode_partition(QwAv1DecoderState *state, int row, int col,
     int split_size;
     if (row >= state->mi_rows || col >= state->mi_cols) return 1;
     av1_read_lr_units(state, row, col, bsize);
-    if (getenv("PARTDBG"))
-        fprintf(stderr, "PART %d %d bs=%d tell=%zu\n", row, col, bsize,
-                qwimage_range_tell(&state->range));
     num4x4 = qwav1_mi_size_wide[bsize];
     half = num4x4 >> 1;
     quarter = half >> 1;
@@ -2521,23 +2253,6 @@ static int av1_decode_partition(QwAv1DecoderState *state, int row, int col,
     } else {
         partition = PARTITION_SPLIT;
     }
-    if (getenv("PARTDBG") && ((row < 6 && col < 12) ||
-                              (getenv("PARTPOS") && row == 32 && col == 8))) {
-        int q;
-        fprintf(stderr, "OURCTX %d %d bs=%d ctx=%d hr=%d hc=%d -> %d tell=%d cdf=",
-                row, col, bsize, av1_partition_context(state, row, col, bsize),
-                has_rows, has_cols, partition,
-                (int)qwimage_range_tell(&state->range));
-        for (q = 0; q < 11; ++q)
-            fprintf(stderr, "%d,", state->cdf.partition_cdf
-                                      [av1_partition_context(state, row, col,
-                                                             bsize)][q]);
-        fprintf(stderr, "\n");
-    }
-#ifdef QWAV1_TRACE
-    fprintf(stderr, "av1: parttype %d,%d bsize=%d type=%d\n", row, col, bsize,
-            partition);
-#endif
     subsize = av1_partition_subsize(bsize, partition);
     split_size = av1_partition_subsize(bsize, PARTITION_SPLIT);
     if (subsize == BLOCK_INVALID) return 0;
@@ -2984,72 +2699,6 @@ static void av1_sgr_region(const uint16_t *src, const uint16_t *deblock,
         xq0 = unit->xqd[0];
         xq1 = (1 << QWAV1_SGR_PRJ_BITS) - xq0 - unit->xqd[1];
     }
-    if (getenv("OURDBG") && x0 == 64 && h == 56 && deblock) {
-        fprintf(stderr, "OURDBG plane? w=%d sw=%d sh=%d stride=%d "
-                "snap=%d deblock=%d\n", w, sw, sh, stride,
-                (int)src[(size_t)54 * stride + 80],
-                (int)deblock[(size_t)54 * stride + 80]);
-        for (int rr = 54; rr <= 57; ++rr) {
-            fprintf(stderr, "OURDBG deblock row%d:", rr);
-            for (int q = 80; q < 88; ++q)
-                fprintf(stderr, " %d", deblock[(size_t)rr * stride + q]);
-            fprintf(stderr, "\n");
-        }
-    }
-    if (getenv("OURDGD") && x0 == 64 && h == 56) {
-        int ext2 = w + 2 * QWAV1_SGR_BORDER;
-        const int32_t *d2 = base + (size_t)QWAV1_SGR_BORDER * (size_t)ext2 +
-                            QWAV1_SGR_BORDER;
-        for (int rr = 54; rr <= 56; ++rr) {
-            fprintf(stderr, "OURDGD row%d:", rr);
-            for (int q = 16; q < 24; ++q)
-                fprintf(stderr, " %d", d2[(size_t)rr * ext2 + q]);
-            fprintf(stderr, "\n");
-        }
-    }
-    if (getenv("OURSGRF") && w >= 8 && h >= 8) {
-        fprintf(stderr, "OURSGRF w=%d h=%d eps=%d xq=%d,%d\n", w, h, pidx,
-                xq0, xq1);
-        fprintf(stderr, "OURSGRF src:");
-        for (int q = 0; q < 8; ++q)
-            fprintf(stderr, " %d", src[(size_t)y0 * stride + x0 + q]);
-        fprintf(stderr, "\nOURSGRF f0:");
-        for (int q = 0; q < 8; ++q) fprintf(stderr, " %d", flt0[q]);
-        fprintf(stderr, "\nOURSGRF f1:");
-        for (int q = 0; q < 8; ++q) fprintf(stderr, " %d", flt1[q]);
-        fprintf(stderr, "\n");
-        if (h >= 56) {
-            for (int rr = 54; rr <= 56; ++rr) {
-                fprintf(stderr, "OURSGRF row%d f0:", rr);
-                for (int q = 0; q < 8; ++q)
-                    fprintf(stderr, " %d", flt0[rr * w + 80 + q]);
-                fprintf(stderr, " f1:");
-                for (int q = 0; q < 8; ++q)
-                    fprintf(stderr, " %d", flt1[rr * w + 80 + q]);
-                fprintf(stderr, "\n");
-            }
-            for (int rr = 36; rr <= 40; ++rr) {
-                fprintf(stderr, "OURSGRF row%d f0:", rr);
-                for (int q = 0; q < 8; ++q)
-                    fprintf(stderr, " %d", flt0[rr * w + 80 + q]);
-                fprintf(stderr, " f1:");
-                for (int q = 0; q < 8; ++q)
-                    fprintf(stderr, " %d", flt1[rr * w + 80 + q]);
-                fprintf(stderr, "\n");
-            }
-        }
-        if (h >= 16 && h < 56) {
-            for (int rr = 9; rr <= 14; ++rr) {
-                fprintf(stderr, "OURSGRF row%d f0:", rr);
-                for (int q = 0; q < 8; ++q)
-                    fprintf(stderr, " %d", flt0[rr * w + 80 + q]);
-                fprintf(stderr, " f1:");
-                for (int q = 0; q < 8; ++q)
-                    fprintf(stderr, " %d", flt1[rr * w + 80 + q]);
-                fprintf(stderr, "\n");
-            }
-        }
-    }
     for (int i = 0; i < h; ++i) {
         for (int j = 0; j < w; ++j) {
             int32_t u = (int32_t)src[(size_t)(y0 + i) * stride + x0 + j]
@@ -3112,37 +2761,6 @@ static void av1_lr_apply(QwAv1DecoderState *state)
                     int y1 = v_end;
                     if (x1 > p->width) x1 = p->width;
                     if (y1 > p->height) y1 = p->height;
-                if (getenv("LRPRE") && plane == 0 && uy == 0) {
-                    int d56 = 0, d57 = 0, d58 = 0;
-                    QwAv1Plane *pl = &state->image.planes[0];
-                    for (int x = 0; x < pl->width; ++x) {
-                        d56 += state->pre_cdef[0]
-                                   ? (state->pre_cdef[0][(size_t)56 *
-                                                             pl->stride +
-                                                         x] !=
-                                      snap[(size_t)56 * pl->stride + x])
-                                   : 0;
-                        d57 += state->pre_cdef[0]
-                                   ? (state->pre_cdef[0][(size_t)57 *
-                                                             pl->stride +
-                                                         x] !=
-                                      snap[(size_t)57 * pl->stride + x])
-                                   : 0;
-                        d58 += state->pre_cdef[0]
-                                   ? (state->pre_cdef[0][(size_t)58 *
-                                                             pl->stride +
-                                                         x] !=
-                                      snap[(size_t)58 * pl->stride + x])
-                                   : 0;
-                    }
-                    fprintf(stderr, "LRPRE d56=%d d57=%d d58=%d\n", d56, d57,
-                            d58);
-                }
-                if (getenv("SGRVAL"))
-                    fprintf(stderr,
-                            "SGRUNIT p=%d ux=%d uy=%d type=%d ep=%d xq=%d,%d\n",
-                            plane, ux, uy, unit->type, unit->ep, unit->xqd[0],
-                            unit->xqd[1]);
                 if (unit->type == 1) {
                     int first_h = 56 >> ssy;
                     int next_h = 64 >> ssy;
@@ -3276,8 +2894,6 @@ static void av1_free_state(QwAv1DecoderState *state)
     for (int plane = 0; plane < 3; ++plane) {
         free(state->deblock[plane]);
         state->deblock[plane] = NULL;
-        free(state->pre_cdef[plane]);
-        state->pre_cdef[plane] = NULL;
     }
     free(state->cdef_idx);
     free(state->mi);
@@ -3300,41 +2916,13 @@ int qwav1_decode_image(const void *data, size_t size, QwAv1Image *out_image)
     QwAv1DecoderState state;
     int tile_count;
     if (!data || !size || !out_image) return 0;
-#ifdef QWAV1_TRACE
-    fprintf(stderr, "av1: decode entry\n");
-    fflush(stderr);
-#endif
     if (!qwimage_av1_parse_still(data, size, &seq, &frame)) return 0;
-#ifdef QWAV1_TRACE
-    fprintf(stderr, "av1: parsed\n");
-    fflush(stderr);
-#endif
-#ifdef QWAV1_TRACE
-    fprintf(stderr, "av1: parsed dims=%d.%d\n", frame.upscaled_width,
-            frame.upscaled_height);
-    fflush(stderr);
-#endif
-    if (getenv("AV1DBG2"))
-        fprintf(stderr,
-                "AV1DBG2 mi=%dx%d fmi=%dx%d fw=%d fh=%d tiles=%d,%d count=%d "
-                "mib=%d\n",
-                state.mi_cols, state.mi_rows, frame.mi_cols, frame.mi_rows,
-                frame.frame_width, frame.frame_height, frame.tiles.cols,
-                frame.tiles.rows, frame.tile_count, seq.mib_size);
-    if (getenv("AV1WHY"))
-        fprintf(stderr, "AV1WHY w=%d h=%d tiles=%d,%d count=%d\n",
-                frame.frame_width, frame.frame_height, frame.tiles.cols,
-                frame.tiles.rows, frame.tile_count);
     if (frame.frame_width <= 0 || frame.frame_height <= 0 ||
         frame.tiles.cols * frame.tiles.rows != frame.tile_count ||
         frame.tile_count != 1) {
         return 0;
     }
     memset(&state, 0, sizeof(state));
-#ifdef QWAV1_TRACE
-    fprintf(stderr, "av1: state zeroed\n");
-    fflush(stderr);
-#endif
     state.seq = &seq;
     state.frame = &frame;
     state.mi_cols = frame.mi_cols;
@@ -3359,10 +2947,6 @@ int qwav1_decode_image(const void *data, size_t size, QwAv1Image *out_image)
         av1_free_state(&state);
         return 0;
     }
-#ifdef QWAV1_TRACE
-    fprintf(stderr, "av1: allocated\n");
-    fflush(stderr);
-#endif
     for (int segment = 0; segment < QWAV1_MAX_SEGMENTS; ++segment) {
         state.seg_qindex[segment] = av1_get_qindex_for_segment(&state, segment);
         state.seg_lossless[segment] =
@@ -3373,41 +2957,14 @@ int qwav1_decode_image(const void *data, size_t size, QwAv1Image *out_image)
     }
     qwav1_cdf_context_init(&state.cdf);
     state.ndvc = qwav1_nmv_default;
-#ifdef QWAV1_TRACE
-    fprintf(stderr, "av1: cdf ready\n");
-    fflush(stderr);
-#endif
     tile_count = 1;
-#ifdef QWAV1_TRACE
-    fprintf(stderr, "av1: state ready, decoding partition\n");
-    fflush(stderr);
-#endif
     for (int tile = 0; tile < tile_count; ++tile) {
         {
             const uint8_t *tp = frame.tile_ptr[tile];
             size_t tsz = frame.tile_size[tile];
-            const char *sh = getenv("AV1SHIFT");
-            if (sh) {
-                int k = atoi(sh);
-                if (k > 0 && (size_t)k < tsz) {
-                    tp += k;
-                    tsz -= (size_t)k;
-                } else if (k < 0) {
-                    tp += k;
-                    tsz += (size_t)(-k);
-                }
-            }
             qwimage_range_init(&state.range, tp, tsz);
         }
-#ifdef QWAV1_TRACE
-        fprintf(stderr, "av1: range init done\n");
-        fflush(stderr);
-#endif
         state.range.allow_update_cdf = !frame.disable_cdf_update;
-        if (getenv("AV1DBG2"))
-            fprintf(stderr, "AV1DBG2 tile=%d mi=%dx%d bsize=%d\n", tile,
-                    state.mi_cols, state.mi_rows,
-                    seq.use_128x128_superblock ? BLOCK_128X128 : BLOCK_64X64);
         {
             int sb = seq.use_128x128_superblock ? BLOCK_128X128
                                                 : BLOCK_64X64;
@@ -3424,109 +2981,23 @@ int qwav1_decode_image(const void *data, size_t size, QwAv1Image *out_image)
             }
         }
     }
-#ifdef QWAV1_TRACE
-    {
-        size_t bits = frame.tile_size[0] * 8u;
-        fprintf(stderr,
-                "av1: %ux%u mi=%dx%d tile=%zuB blocks=%u tx=%u/%u/%u nz=%u max_eob=%u tell=%zu err=%d\n",
-                (unsigned)frame.upscaled_width,
-                (unsigned)frame.upscaled_height, state.mi_cols, state.mi_rows,
-                frame.tile_size[0], state.blocks_decoded, state.tx_by_plane[0],
-                state.tx_by_plane[1], state.tx_by_plane[2], state.nonzero_tx,
-                state.max_eob, qwimage_range_tell(&state.range),
-                state.range.error);
-        (void)bits;
+    qwav1_loop_filter(&state);
+    for (int pl = 0; pl < state.num_planes; ++pl) {
+        QwAv1Plane *pp = &state.image.planes[pl];
+        if (!pp->data) continue;
+        if (!state.deblock[pl] &&
+            !(state.deblock[pl] = (uint16_t *)malloc(
+                  (size_t)pp->stride * (size_t)pp->height *
+                  sizeof(uint16_t))))
+            continue;
+        for (int yy = 0; yy < pp->height; ++yy)
+            memcpy(state.deblock[pl] + (size_t)yy * pp->stride,
+                   pp->data + (size_t)yy * pp->stride,
+                   (size_t)pp->stride * sizeof(uint16_t));
+        state.deblock_stride[pl] = pp->stride;
     }
-#endif
-    if (getenv("PIXDBG"))
-        fprintf(stderr,
-                "PIXDBG p00=%d p(0,64)=%d p(0,90)=%d stride=%d h=%d w=%d "
-                "blocks=%u\n",
-                state.image.planes[0].data[0],
-                state.image.planes[0].data[(size_t)64 *
-                                           state.image.planes[0].stride],
-                state.image.planes[0].data[(size_t)90 *
-                                           state.image.planes[0].stride],
-                state.image.planes[0].stride, state.image.planes[0].height,
-                state.image.planes[0].width, state.blocks_decoded);
-    if (getenv("AV1DBG2"))
-        fprintf(stderr,
-                "AV1DBG2 out blocks=%u tsz=%zu tell=%zu err=%d planes=%d\n",
-                state.blocks_decoded, frame.tile_size[0],
-                qwimage_range_tell(&state.range), state.range.error,
-                state.num_planes);
-    if (getenv("QM2"))
-        fprintf(stderr, "QM2 use=%d y=%d u=%d v=%d\n",
-                (int)frame.quant.using_qmatrix, (int)frame.quant.qmatrix_y,
-                (int)frame.quant.qmatrix_u, (int)frame.quant.qmatrix_v);
-    if (getenv("SEGINFO")) {
-        fprintf(stderr, "SEGINFO seg=%d enabled=%d upd=%d data=%d\n",
-                (int)frame.segmentation.enabled, (int)frame.segmentation.enabled,
-                (int)frame.segmentation.update_map,
-                (int)frame.segmentation.update_data);
-        for (int sg = 0; sg < QWAV1_MAX_SEGMENTS; ++sg)
-            for (int ft = 0; ft < QWAV1_MAX_SEG_FEATURES; ++ft)
-                if (frame.segmentation.feature_enabled[sg][ft])
-                    fprintf(stderr, "SEGF seg=%d feat=%d data=%d\n", sg, ft,
-                            (int)frame.segmentation.feature_data[sg][ft]);
-    }
-    if (getenv("QINFO"))
-        fprintf(stderr,
-                "QINFO base=%d ydc=%d udc=%d uac=%d vdc=%d vac=%d\n",
-                (int)frame.quant.base_q_idx, (int)frame.quant.delta_q_y_dc,
-                (int)frame.quant.delta_q_u_dc, (int)frame.quant.delta_q_u_ac,
-                (int)frame.quant.delta_q_v_dc, (int)frame.quant.delta_q_v_ac);
-    if (!getenv("QWAV1_NOF")) {
-        qwav1_loop_filter(&state);
-        if (getenv("CDEFROWS")) {
-            QwAv1Plane *pl = &state.image.planes[0];
-            for (int y = 48; y < 72 && y < pl->height; ++y) {
-                int d = 0;
-                for (int x = 0; x < pl->width; ++x)
-                    if (state.pre_cdef[0] &&
-                        state.pre_cdef[0][(size_t)y * pl->stride + x] !=
-                            pl->data[(size_t)y * pl->stride + x])
-                        ++d;
-                fprintf(stderr, "CDEFROWS y=%d d=%d\n", y, d);
-            }
-        }
-        if (getenv("PRECMP")) {
-            int diffs = 0;
-            for (int y = 52; y < 60; ++y) {
-                QwAv1Plane *pl = &state.image.planes[0];
-                if (!state.pre_cdef[0]) break;
-                for (int x = 0; x < pl->width; ++x)
-                    if (state.pre_cdef[0][(size_t)y * pl->stride + x] !=
-                        pl->data[(size_t)y * pl->stride + x])
-                        ++diffs;
-            }
-            fprintf(stderr, "PRECMP diff_rows_52_59=%d\n", diffs);
-        }
-        for (int pl = 0; pl < state.num_planes; ++pl) {
-            QwAv1Plane *pp = &state.image.planes[pl];
-            if (!pp->data) continue;
-            if (!state.deblock[pl] &&
-                !(state.deblock[pl] = (uint16_t *)malloc(
-                      (size_t)pp->stride * (size_t)pp->height *
-                      sizeof(uint16_t))))
-                continue;
-            for (int yy = 0; yy < pp->height; ++yy)
-                memcpy(state.deblock[pl] + (size_t)yy * pp->stride,
-                       pp->data + (size_t)yy * pp->stride,
-                       (size_t)pp->stride * sizeof(uint16_t));
-            state.deblock_stride[pl] = pp->stride;
-            if (getenv("SNAPDBG"))
-                fprintf(stderr,
-                        "SNAPDBG pl=%d stride=%d h=%d plane54=%d snap54=%d\n",
-                        pl, pp->stride, pp->height,
-                        (int)pp->data[(size_t)54 * pp->stride + 80],
-                        (int)state.deblock[pl][(size_t)54 * pp->stride + 80]);
-        }
-        if (!getenv("QWAV1_NOCDEF")) qwav1_cdef_apply(&state);
-        if (!getenv("QWAV1_NOLRREAD") && !getenv("QWAV1_NOAPPLYLR") &&
-            !getenv("QWAV1_NOCDEF"))
-            av1_lr_apply(&state);
-    }
+    qwav1_cdef_apply(&state);
+    av1_lr_apply(&state);
     *out_image = state.image;
     memset(&state.image, 0, sizeof(state.image));
     av1_free_state(&state);

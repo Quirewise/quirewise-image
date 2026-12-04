@@ -12,9 +12,6 @@
 #include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
-#ifdef QWAV1_TRACE
-#include <stdio.h>
-#endif
 
 #define QWAV1_TXFMR_MAX 4096
 
@@ -482,40 +479,8 @@ void qwav1_inverse_transform_add_2d(QwAv1DecoderState *state, int plane, int x,
         return;
     if (state->eob <= 0) return;
     memset(residual, 0, sizeof(residual));
-    if (getenv("OURADST") && plane == 0 && x == 0 && y == 0) {
-        fprintf(stderr, "OURADST in:");
-        for (int q = 0; q < 16; ++q)
-            fprintf(stderr, " %d", (int)state->coeffs[q]);
-        fprintf(stderr, "\n");
-    }
     av1_inv_txfm_2d(state->coeffs, w, h, tx_size, tx_type, state->bit_depth,
                     residual);
-    if (getenv("OURADST") && plane == 0 && x == 0 && y == 0) {
-        fprintf(stderr, "OURADST res:");
-        for (int q = 0; q < 16; ++q) fprintf(stderr, " %d", residual[q]);
-        fprintf(stderr, "\n");
-    }
-    if (getenv("TXVAL"))
-    {
-        fprintf(stderr, "TXVAL plane=%d x=%d y=%d tx=%d tt=%d eob=%d:", plane,
-                x, y, tx_size, tx_type, state->eob);
-        for (int q = 0; q < 16; ++q)
-            fprintf(stderr, " %d", (int)state->coeffs[q]);
-        fprintf(stderr, "\n");
-    }
-#ifdef QWAV1_TRACE
-    if (plane == 1) {
-        static int useq_dbg;
-        if (useq_dbg < 40) {
-            ++useq_dbg;
-            fprintf(stderr, "USEQ %d txs=%d tt=%d eob=%d dq0=%d dq1=%d x=%d\n",
-                    useq_dbg, tx_size, tx_type, state->eob, state->coeffs[0],
-                    state->coeffs[1], x);
-        }
-    }
-#endif
-    if (getenv("TXVAL") && plane == 0 && x == 0 && y == 0)
-        fprintf(stderr, "TXVAL res0=%d res1=%d\n", residual[0], residual[1]);
     max_value = (1 << state->bit_depth) - 1;
     for (int i = 0; i < h; ++i) {
         for (int j = 0; j < w; ++j) {

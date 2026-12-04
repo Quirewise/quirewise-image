@@ -78,11 +78,6 @@ typedef struct QwAv1DecoderState {
     int tile_mi_row_end;
     int cdef_transmitted[4];
     int error;
-    unsigned blocks_decoded;
-    unsigned tx_blocks;
-    unsigned tx_by_plane[3];
-    unsigned nonzero_tx;
-    unsigned max_eob;
     /* scratch for one transform block */
     int32_t coeffs[QWAV1_MAX_TX_SIZE * QWAV1_MAX_TX_SIZE];
     int eob;
@@ -95,7 +90,6 @@ typedef struct QwAv1DecoderState {
     int16_t rest_ref_vfilter[3][7];
     int16_t rest_ref_hfilter[3][7];
     int8_t rest_ref_xqd[3][2];
-    uint16_t *pre_cdef[3];
     uint16_t *deblock[3];
     int deblock_stride[3];
 } QwAv1DecoderState;

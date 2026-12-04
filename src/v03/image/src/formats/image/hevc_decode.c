@@ -8,7 +8,7 @@
 void qwhevc_decoder_init(QwHevcDecoder *dec, const QwHevcSps *sps,
                          const QwHevcPps *pps, const uint8_t *cabac_data,
                          size_t cabac_size, int slice_type, int slice_qp,
-                         int sao_luma, int sao_chroma, int trace)
+                         int sao_luma, int sao_chroma)
 {
     size_t cells;
     memset(dec, 0, sizeof(*dec));
@@ -43,7 +43,6 @@ void qwhevc_decoder_init(QwHevcDecoder *dec, const QwHevcSps *sps,
     }
     dec->sao_luma = sao_luma;
     dec->sao_chroma = sao_chroma;
-    dec->trace = trace;
     qwhevc_cabac_init(&dec->cab, cabac_data, cabac_size);
     qwhevc_contexts_init(&dec->ctx, slice_type, slice_qp);
     dec->depth_stride = (int)((sps->pic_width + 7) / 8);
@@ -89,11 +88,6 @@ static void set_ct_depth(QwHevcDecoder *dec, int x, int y, int log2_size, int de
                 dec->ct_depth[(cy >> 3) * dec->depth_stride + (cx >> 3)] = (uint8_t)depth;
 }
 
-static void syn(const char *name)
-{
-    if (getenv("QW_BSYN"))
-        fprintf(stderr, "SYN %s @%ld\n", name, qwhevc_cabac_bin_count());
-}
 
 static int decode_last_sig_prefix(QwHevcDecoder *dec, int log2_size, int c_idx, uint8_t *ctx_base);
 
@@ -116,8 +110,6 @@ static void decode_sao_component(QwHevcDecoder *dec, QwHevcSaoInfo *sao,
     int i;
     int type = type_override;
     if (type < 0) {
-        syn("sao_type");
-        qwhevc_cabac_set_tag("saot");
         type = qwhevc_cabac_bin(&dec->cab, &dec->ctx.sao_type);
         if (type) type = qwhevc_cabac_bypass(&dec->cab) ? 2 : 1;
     }
@@ -127,15 +119,11 @@ static void decode_sao_component(QwHevcDecoder *dec, QwHevcSaoInfo *sao,
         int abs_value[4];
         int sign[4];
         for (i = 0; i < 4; ++i) {
-            syn("sao_off");
-            qwhevc_cabac_set_tag("saoo");
             abs_value[i] = decode_tu_bypass(&dec->cab, c_max);
         }
         if (type == 1) {
             for (i = 0; i < 4; ++i) {
                 if (abs_value[i]) {
-                    syn("sao_sign");
-                    qwhevc_cabac_set_tag("saos");
                     sign[i] = qwhevc_cabac_bypass(&dec->cab) ? -1 : 1;
                 } else {
                     sign[i] = 0;
@@ -149,11 +137,8 @@ static void decode_sao_component(QwHevcDecoder *dec, QwHevcSaoInfo *sao,
             sao->offset[c_idx][i] = sign[i] * abs_value[i];
     }
     if (type == 1) {
-        syn("sao_band");
-        qwhevc_cabac_set_tag("saob");
         sao->band_position[c_idx] = decode_fl_bypass(&dec->cab, 5);
     } else if (c_idx == 0 || c_idx == 1) {
-        qwhevc_cabac_set_tag("saoc");
         sao->eo_class[c_idx] = decode_fl_bypass(&dec->cab, 2);
         if (c_idx == 1) sao->eo_class[2] = sao->eo_class[1];
     }
@@ -162,24 +147,13 @@ static void decode_sao_component(QwHevcDecoder *dec, QwHevcSaoInfo *sao,
 static void decode_sao(QwHevcDecoder *dec, int ctb_x, int ctb_y)
 {
     QwHevcSaoInfo sao;
-    int x = ctb_x << dec->sps->log2_ctb_size;
-    int y = ctb_y << dec->sps->log2_ctb_size;
     int bit_depth = (int)dec->sps->bit_depth_luma;
     memset(&sao, 0, sizeof(sao));
-    if (getenv("QW_CTU") && ctb_x < 4 && ctb_y < 128)
-        fprintf(stderr, "QSAO x=%d y=%d binidx=%ld r=%u v=%u bn=%d pos=%zu\n", ctb_x, ctb_y,
-                qwhevc_cabac_bin_count(), dec->cab.range, dec->cab.value,
-                dec->cab.bits_needed, dec->cab.pos);
     if (!dec->sao_luma && !dec->sao_chroma) return;
     if (ctb_x > 0) {
-        qwhevc_cabac_set_tag("saom");
-        if (getenv("QW_RSYN")) fprintf(stderr, "QSM pre state=%d mps=%d r=%u v=%u bn=%d pos=%zu\n",
-            dec->ctx.sao_merge >> 1, dec->ctx.sao_merge & 1,
-            dec->cab.range, dec->cab.value, dec->cab.bits_needed, dec->cab.pos);
         sao.merge_left = qwhevc_cabac_bin(&dec->cab, &dec->ctx.sao_merge);
     }
     if (ctb_y > 0 && !sao.merge_left) {
-        qwhevc_cabac_set_tag("saom");
         sao.merge_up = qwhevc_cabac_bin(&dec->cab, &dec->ctx.sao_merge);
     }
     if (!sao.merge_left && !sao.merge_up) {
@@ -196,17 +170,6 @@ static void decode_sao(QwHevcDecoder *dec, int ctb_x, int ctb_y)
         else if (sao.merge_up && ctb_y > 0)
             sao = dec->sao_map[idx - dec->sao_stride];
         if (idx >= 0) dec->sao_map[idx] = sao;
-    }
-    if (dec->trace && x < 128 && y < 128) {
-        fprintf(stderr,
-                "SAO m=%d/%d type=%d,%d,%d off=%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d band=%d,%d,%d class=%d\n",
-                sao.merge_left, sao.merge_up, sao.type_idx[0], sao.type_idx[1],
-                sao.type_idx[2], sao.offset[0][0], sao.offset[0][1],
-                sao.offset[0][2], sao.offset[0][3], sao.offset[1][0],
-                sao.offset[1][1], sao.offset[1][2], sao.offset[1][3],
-                sao.offset[2][0], sao.offset[2][1], sao.offset[2][2],
-                sao.offset[2][3], sao.band_position[0], sao.band_position[1],
-                sao.band_position[2], sao.eo_class[0]);
     }
 }
 
@@ -307,8 +270,6 @@ static void decode_cu_qp_delta(QwHevcDecoder *dec)
     int abs_value = 0;
     int sign = 0;
     if (!dec->pps->cu_qp_delta_enabled || dec->cu_qp_delta_coded) return;
-    syn("qp_abs");
-    qwhevc_cabac_set_tag("qpd");
     if (qwhevc_cabac_bin(&dec->cab, &dec->ctx.cu_qp_delta_abs[0])) {
         int prefix = 1;
         int i;
@@ -320,27 +281,19 @@ static void decode_cu_qp_delta(QwHevcDecoder *dec)
         else abs_value = prefix;
     }
     if (abs_value) {
-        qwhevc_cabac_set_tag("qpd");
         sign = qwhevc_cabac_bypass(&dec->cab);
     }
     dec->cu_qp_delta_coded = 1;
     {
         int d = abs_value ? (sign ? -abs_value : abs_value) : 0;
         dec->cu_qp = (dec->qg_pred + d + 52) % 52;
-        if (getenv("QW_FORCE10") && dec->qg_x == 288 && dec->qg_y == 128)
-            dec->cu_qp = 10;
-        if (getenv("QW_GWDBG") && dec->qg_y == 128)
-            fprintf(stderr, "GWDBG delta x=%d d=%d qp=%d\n", dec->qg_x, d, dec->cu_qp);
         dec->last_qpy = dec->cu_qp;
         /* experiment: keep QG grid at its pre-delta predicted value,
            matching libde265/ffmpeg neighbor reads */
-        if (getenv("QW_QPGRID_PRE") == NULL)
-            if (dec->qp_grid)
+if (dec->qp_grid)
                 dec->qp_grid[(dec->qg_y / 32) * dec->qp_stride + dec->qg_x / 32] =
                     (uint8_t)dec->cu_qp;
     }
-    if (dec->trace)
-        fprintf(stderr, "QP abs=%d sign=%d\n", abs_value, sign);
 }
 
 static int decode_abs_remaining(QwHevcCabac *cab, int rice)
@@ -474,30 +427,13 @@ static void decode_residual(QwHevcDecoder *dec, int x0, int y0, int log2_size,
     int positions[1024];
     int total = 0;
     int c1 = 1;
-    int qw_dbg = 0;
-    int qw_nsign = 0;
-    int qw_nesc = 0;
     memset(values, 0, sizeof(values));
 
     qw_build_tables();
-    qw_dbg = getenv("QW_RTRACE") &&
-             ((x0 == 256 && y0 == 48 && c_idx == 0) ||
-              (x0 == 336 && y0 == 16 && c_idx == 1) ||
-              (x0 == 568 && y0 == 32 && c_idx == 1));
-    if (qw_dbg) fprintf(stderr, "QTU start bin=%ld r=%u v=%u bn=%d pos=%zu\n",
-                        qwhevc_cabac_bin_count(), dec->cab.range, dec->cab.value,
-                        dec->cab.bits_needed, dec->cab.pos);
     if (dec->pps->transform_skip_enabled &&
         log2_size <= (int)dec->pps->log2_max_transform_skip_size) {
-        qwhevc_cabac_set_tag("tsk");
         (void)qwhevc_cabac_bin(&dec->cab, &dec->ctx.transform_skip[c_idx ? 1 : 0]);
     }
-    syn("last_sig");
-    qwhevc_cabac_set_tag("ls");
-    if (getenv("QW_RSYN") && x0 == 256 && y0 == 48 && c_idx == 1)
-        fprintf(stderr, "TUDBG start bin=%ld r=%u v=%u bn=%d pos=%zu\n",
-                qwhevc_cabac_bin_count(), dec->cab.range, dec->cab.value,
-                dec->cab.bits_needed, dec->cab.pos);
     prefix_x = decode_last_sig_prefix(dec, log2_size, c_idx, dec->ctx.last_sig_x);
     prefix_y = decode_last_sig_prefix(dec, log2_size, c_idx, dec->ctx.last_sig_y);
     if (prefix_x > 3) {
@@ -510,15 +446,9 @@ static void decode_residual(QwHevcDecoder *dec, int x0, int y0, int log2_size,
     } else last_y = prefix_y;
 
     scan_idx = intra_scan_idx(log2_size, c_idx, mode);
-    if (qw_dbg)
-        fprintf(stderr, "QSCAN2 x0=%d y0=%d log2=%d cIdx=%d mode=%d scan=%d\n", x0, y0,
-                log2_size, c_idx, mode, scan_idx);
     if (scan_idx == 2) {
         int t = last_x; last_x = last_y; last_y = t;
     }
-    if (getenv("QW_LS") && x0 < 1280 && y0 < 64)
-        fprintf(stderr, "LS %d %d %d cIdx=%d lastX=%d lastY=%d\n", x0, y0, log2_size,
-                c_idx, last_x, last_y);
     last_sub_block = qw_sbscan_index(sb_log2, scan_idx, last_x >> 2, last_y >> 2);
     last_scan_pos = 0;
     {
@@ -553,8 +483,6 @@ static void decode_residual(QwHevcDecoder *dec, int x0, int y0, int log2_size,
 
         if (i < last_sub_block && i > 0) {
             int csbf_ctx;
-            syn("csbf");
-            qwhevc_cabac_set_tag("csbf");
             csbf_ctx = ((csbf_neighbors[sx][sy] & 1) | (csbf_neighbors[sx][sy] >> 1));
             if (c_idx) csbf_ctx += 2;
             coded = qwhevc_cabac_bin(&dec->cab, &dec->ctx.csbf[csbf_ctx]);
@@ -568,10 +496,6 @@ static void decode_residual(QwHevcDecoder *dec, int x0, int y0, int log2_size,
         }
         if (!coded) continue;
 
-        if (qw_dbg) fprintf(stderr, "QSB i=%d sx=%d sy=%d coded=%d last=%d bin=%ld\n",
-                            i, sx, sy, coded,
-                            (i == last_sub_block) ? last_scan_pos : 15,
-                            qwhevc_cabac_bin_count());
         prev_csbf = csbf_neighbors[sx][sy];
         sig_map = qw_sigctx[log2_size - 2][c_idx ? 1 : 0][scan_idx ? 1 : 0][prev_csbf];
 
@@ -589,14 +513,7 @@ static void decode_residual(QwHevcDecoder *dec, int x0, int y0, int log2_size,
             int yc = y_base + sub_y;
             int ctx = sig_map[xc + (yc << log2_size)];
             int sig;
-            syn("sig");
-            qwhevc_cabac_set_tag("sig");
-            if (getenv("QW_SIGLOG"))
-                fprintf(stderr, "QSL idx=%ld ctx=%d state=%d mps=%d\n",
-                        qwhevc_cabac_bin_count(), ctx,
-                        dec->ctx.sig_coeff[ctx] >> 1, dec->ctx.sig_coeff[ctx] & 1);
             sig = qwhevc_cabac_bin(&dec->cab, &dec->ctx.sig_coeff[ctx]);
-            if (qw_dbg) fprintf(stderr, "QPOS n=%d x=%d y=%d ctx=%d bit=%d\n", n, xc, yc, ctx, sig);
             if (sig) {
                 val[n_coeff] = 1;
                 ps[n_coeff] = n;
@@ -609,14 +526,7 @@ static void decode_residual(QwHevcDecoder *dec, int x0, int y0, int log2_size,
             if (!infer_dc) {
                 int ctx = sig_map[x_base + (y_base << log2_size)];
                 int sig;
-                syn("sig_dc");
-                qwhevc_cabac_set_tag("sig");
-                if (getenv("QW_SIGLOG"))
-                    fprintf(stderr, "QSL idx=%ld ctx=%d state=%d mps=%d\n",
-                            qwhevc_cabac_bin_count(), ctx,
-                            dec->ctx.sig_coeff[ctx] >> 1, dec->ctx.sig_coeff[ctx] & 1);
                 sig = qwhevc_cabac_bin(&dec->cab, &dec->ctx.sig_coeff[ctx]);
-                if (qw_dbg) fprintf(stderr, "QDC ctx=%d bit=%d\n", ctx, sig);
                 if (sig) {
                     val[n_coeff] = 1;
                     ps[n_coeff] = 0;
@@ -649,22 +559,7 @@ static void decode_residual(QwHevcDecoder *dec, int x0, int y0, int log2_size,
                 }
                 if (g1c > 3) g1c = 3;
                 gi = ctx_set * 4 + g1c + (c_idx ? 16 : 0);
-                syn("g1");
-                qwhevc_cabac_set_tag("g1");
-                if (qw_dbg) fprintf(stderr, "QG1 pre ctx=%d g1c=%d state=%d mps=%d\n",
-                                    gi, g1c, dec->ctx.greater1[gi] >> 1, dec->ctx.greater1[gi] & 1);
-                if (getenv("QW_G1LOG"))
-                    fprintf(stderr, "Q1 idx=%ld gi=%d g1c=%d\n",
-                            qwhevc_cabac_bin_count(), gi, g1c);
-                if (gi == 17 && getenv("QW_G17"))
-                    fprintf(stderr, "QG17 pre idx=%ld g1c=%d state=%d mps=%d\n",
-                            qwhevc_cabac_bin_count(), g1c,
-                            dec->ctx.greater1[17] >> 1, dec->ctx.greater1[17] & 1);
                 bit = qwhevc_cabac_bin(&dec->cab, &dec->ctx.greater1[gi]);
-                if (gi == 17 && getenv("QW_G17"))
-                    fprintf(stderr, "QG17 post bit=%d state=%d mps=%d\n", bit,
-                            dec->ctx.greater1[17] >> 1, dec->ctx.greater1[17] & 1);
-                if (qw_dbg) fprintf(stderr, "QG1 ctx=%d g1c=%d bit=%d\n", gi, g1c, bit);
                 if (bit) {
                     val[c]++;
                     c1 = 0;
@@ -677,10 +572,7 @@ static void decode_residual(QwHevcDecoder *dec, int x0, int y0, int log2_size,
             if (new_last != -1) {
                 int gi = ctx_set + (c_idx ? 4 : 0);
                 int bit;
-                syn("g2");
-                qwhevc_cabac_set_tag("g2");
                 bit = qwhevc_cabac_bin(&dec->cab, &dec->ctx.greater2[gi]);
-                if (qw_dbg) fprintf(stderr, "QG2 ctx=%d bit=%d\n", gi, bit);
                 val[new_last] += bit;
                 hmax[new_last] = bit;
             }
@@ -693,9 +585,6 @@ static void decode_residual(QwHevcDecoder *dec, int x0, int y0, int log2_size,
                 for (c = 0; c < n_coeff; ++c) {
                     if (c == n_coeff - 1 && sign_hidden) sign[c] = 0;
                     else {
-                        qw_nsign++;
-                        syn("sign");
-                        qwhevc_cabac_set_tag("sign");
                         sign[c] = qwhevc_cabac_bypass(&dec->cab);
                     }
                 }
@@ -704,10 +593,7 @@ static void decode_residual(QwHevcDecoder *dec, int x0, int y0, int log2_size,
                     int pos;
                     if (hmax[c]) {
                         int rem;
-                        qw_nesc++;
                         rem = decode_abs_remaining(&dec->cab, rice);
-                        if (qw_dbg) fprintf(stderr, "QREM c=%d base=%d rem=%d rice=%d\n",
-                                            c, val[c], rem, rice);
                         value += rem;
                         if (value > (3 << rice) && rice < 4) rice++;
                     }
@@ -727,20 +613,11 @@ static void decode_residual(QwHevcDecoder *dec, int x0, int y0, int log2_size,
             }
         }
     }
-    if (getenv("QW_TSTAT") && x0 < 1280 && y0 < 64)
-        fprintf(stderr, "TUC %d %d %d cIdx=%d n=%d sign=%d esc=%d\n", x0, y0,
-                log2_size, c_idx, total, qw_nsign, qw_nesc);
     dec->num_coeffs = total;
     for (i = 0; i < total; ++i) dec->coeffs[i] = values[positions[i]];
     if (dec->recon)
         qwhevc_recon_tu_int((struct QwHevcRecon *)dec->recon, x0, y0, log2_size, c_idx,
                             dec->cu_qp, values, positions, total);
-    if (dec->trace && x0 < 1280 && y0 < 854) {
-        fprintf(stderr, "RC %d %d %d cIdx=%d n=%d vals=", x0, y0, log2_size, c_idx, total);
-        for (i = 0; i < total; ++i)
-            fprintf(stderr, "%s%d@%d", i ? "," : "", values[positions[i]], positions[i]);
-        fprintf(stderr, "\n");
-    }
 }
 static void decode_transform_tree(QwHevcDecoder *dec, int x0, int y0,
                                   int x_base, int y_base, int blk_idx,
@@ -770,15 +647,12 @@ static void decode_cu(QwHevcDecoder *dec, int x, int y, int log2_size)
     if (dec->pps->transquant_bypass_enabled)
         (void)qwhevc_cabac_bin(&dec->cab, &dec->ctx.transquant_bypass);
     if (log2_size == (int)dec->sps->log2_min_cb_size) {
-        syn("part");
         int bit = qwhevc_cabac_bin(&dec->cab, &dec->ctx.part_mode);
         part_mode = bit ? 0 : 3; /* 0 = 2Nx2N, 3 = NxN */
     }
     if (part_mode == 0 && dec->sps->pcm_enabled &&
         log2_size >= (int)dec->sps->log2_min_ipcm_cb_size &&
         log2_size <= (int)dec->sps->log2_max_ipcm_cb_size) {
-        syn("pcm");
-        qwhevc_cabac_set_tag("pcm");
         if (qwhevc_cabac_term(&dec->cab)) {
             dec->cab.error = 1;
             return;
@@ -792,7 +666,6 @@ static void decode_cu(QwHevcDecoder *dec, int x, int y, int log2_size)
         int n_pb_actual = 0;
         for (j = 0; j < size; j += pb_offset) {
             for (i = 0; i < size; i += pb_offset) {
-                syn("prev");
                 prev_flags[n_pb_actual++] =
                     qwhevc_cabac_bin(&dec->cab, &dec->ctx.prev_intra);
             }
@@ -804,10 +677,8 @@ static void decode_cu(QwHevcDecoder *dec, int x, int y, int log2_size)
                 int mpm = -1;
                 int rem = -1;
                 if (prev) {
-                    syn("mpm");
                     mpm = decode_tu_bypass(&dec->cab, 2);
                 } else {
-                    syn("rem");
                     rem = decode_fl_bypass(&dec->cab, 5);
                 }
                 {
@@ -821,9 +692,6 @@ static void decode_cu(QwHevcDecoder *dec, int x, int y, int log2_size)
                     store_intra_mode(dec, x + i, y + j, pb_offset, mode);
                     if (pb < 4) local_modes[pb] = mode;
                 }
-                if (dec->trace && x < 512 && y < 64)
-                    fprintf(stderr, "PB %d %d prev=%d mpm=%d rem=%d\n", x + i,
-                            y + j, prev, mpm, rem);
                 pb++;
             }
         }
@@ -833,14 +701,7 @@ static void decode_cu(QwHevcDecoder *dec, int x, int y, int log2_size)
         int mode;
         int luma_mode;
         int cmode;
-        syn("chroma");
-        if (getenv("QW_RSYN"))
-            fprintf(stderr, "QCHROMA pre r=%u v=%u bn=%d state=%d mps=%d\n",
-                    dec->cab.range, dec->cab.value, dec->cab.bits_needed,
-                    dec->ctx.intra_chroma >> 1, dec->ctx.intra_chroma & 1);
         prefix = qwhevc_cabac_bin(&dec->cab, &dec->ctx.intra_chroma);
-        if (getenv("QW_RSYN"))
-            fprintf(stderr, "QCHROMA prefix=%d\n", prefix);
         mode = prefix ? decode_fl_bypass(&dec->cab, 2) : 4;
         luma_mode = load_intra_mode(dec, x, y);
         switch (mode) {
@@ -856,17 +717,10 @@ static void decode_cu(QwHevcDecoder *dec, int x, int y, int log2_size)
                 for (qx = x; qx < x + size && qx < (int)dec->sps->pic_width; qx += 4)
                     dec->chroma_mode[(qy >> 2) * dec->mode_stride + (qx >> 2)] = (uint8_t)cmode;
         }
-        if (dec->trace && x < 128 && y < 64)
-            fprintf(stderr, "CH %d %d mode=%d cmode=%d\n", x, y, mode, cmode);
     }
     if (dec->recon)
         qwhevc_recon_cu((QwHevcRecon *)dec->recon, x, y, log2_size, part_mode, local_modes,
                         num_pb, dec->chroma_mode[(y >> 2) * dec->mode_stride + (x >> 2)]);
-    if (dec->trace && x < 1280 && y < 64)
-        fprintf(stderr, "CU %d %d %d part=%d luma=%d chroma=%d bin=%ld\n", x, y, log2_size,
-                part_mode, load_intra_mode(dec, x, y),
-                dec->chroma_mode[(y >> 2) * dec->mode_stride + (x >> 2)],
-                qwhevc_cabac_bin_count());
     decode_transform_tree(dec, x, y, x, y, 0, log2_size, 0,
                           (int)dec->sps->max_transform_hierarchy_depth_intra +
                               (part_mode == 3 ? 1 : 0),
@@ -893,18 +747,8 @@ static int decode_last_sig_prefix(QwHevcDecoder *dec, int log2_size, int c_idx,
     }
     for (bin_idx = 0; bin_idx < c_max; ++bin_idx) {
         int bit;
-        syn("last_sig");
-        qwhevc_cabac_set_tag("ls");
-        if (getenv("QW_RSYN"))
-            fprintf(stderr, "QLS pre off=%d inc=%d state=%d mps=%d\n", ctx_offset,
-                    bin_idx >> ctx_shift,
-                    ctx_base[ctx_offset + (bin_idx >> ctx_shift)] >> 1,
-                    ctx_base[ctx_offset + (bin_idx >> ctx_shift)] & 1);
         bit = qwhevc_cabac_bin(&dec->cab,
                                &ctx_base[ctx_offset + (bin_idx >> ctx_shift)]);
-        if (getenv("QW_RSYN"))
-            fprintf(stderr, "QLS off=%d inc=%d bit=%d\n", ctx_offset,
-                    bin_idx >> ctx_shift, bit);
         if (!bit) {
             value = bin_idx;
             break;
@@ -927,7 +771,6 @@ static void decode_transform_tree(QwHevcDecoder *dec, int x0, int y0,
     if (log2_size <= (int)dec->sps->log2_max_tb_size &&
         log2_size > (int)dec->sps->log2_min_tb_size &&
         trafo_depth < max_depth && !(intra_split && trafo_depth == 0)) {
-        syn("split_tx");
         split = qwhevc_cabac_bin(&dec->cab, &dec->ctx.split_tx[5 - log2_size]);
     } else {
         split = (log2_size > (int)dec->sps->log2_max_tb_size ||
@@ -935,13 +778,9 @@ static void decode_transform_tree(QwHevcDecoder *dec, int x0, int y0,
     }
     if ((log2_size > 2 && chroma != 0) || chroma == 3) {
         if (parent_cb) {
-            syn("cbf_cb");
-            qwhevc_cabac_set_tag("cbc");
             cbf_cb = qwhevc_cabac_bin(&dec->cab, &dec->ctx.cbf_chroma[trafo_depth & 3]);
         }
         if (parent_cr) {
-            syn("cbf_cr");
-            qwhevc_cabac_set_tag("cbc");
             cbf_cr = qwhevc_cabac_bin(&dec->cab, &dec->ctx.cbf_chroma[trafo_depth & 3]);
         }
     }
@@ -956,15 +795,9 @@ static void decode_transform_tree(QwHevcDecoder *dec, int x0, int y0,
     } else {
         /* All TUs here are intra (HEVC: PredMode==INTRA always codes cbf_luma). */
         if (1) {
-            syn("cbf_luma");
-            qwhevc_cabac_set_tag("cbl");
             cbf_luma = qwhevc_cabac_bin(&dec->cab, &dec->ctx.cbf_luma[trafo_depth == 0 ? 1 : 0]);
         }
-        if (dec->trace && x0 < 128 && y0 < 64)
-            fprintf(stderr, "TT %d %d %d split=%d cb=%d cr=%d luma=%d bin=%ld\n", x0, y0,
-                    log2_size, split, cbf_cb, cbf_cr, cbf_luma,
-                    qwhevc_cabac_bin_count());
-        if (getenv("QW_QPD_LUMA_ONLY") ? cbf_luma : (cbf_luma || cbf_cb || cbf_cr)) {
+        if (cbf_luma || cbf_cb || cbf_cr) {
             int qw_first = dec->cu_qp_delta_coded == 0;
             decode_cu_qp_delta(dec);
             (void)qw_first;
@@ -1019,8 +852,6 @@ static void decode_quadtree(QwHevcDecoder *dec, int x, int y, int log2_size,
     int size = 1 << log2_size;
     int split = 0;
     int split_ctx = -1;
-    int qw_cond_l = 0;
-    int qw_cond_a = 0;
     if (log2_size == (int)(dec->sps->log2_ctb_size -
                            dec->pps->diff_cu_qp_delta_depth)) {
         int qg_mask = size - 1;
@@ -1053,13 +884,6 @@ static void decode_quadtree(QwHevcDecoder *dec, int x, int y, int log2_size,
         }
 
         dec->qg_pred = (qa + qb + 1) >> 1;
-        if (getenv("QW_GWDBG") && qgy == 128)
-            fprintf(stderr, "GWDBG entry x=%d pred=%d last=%d\n", qgx, dec->qg_pred, dec->last_qpy);
-        if (getenv("QW_QGDBG") && qgy == 128)
-            fprintf(stderr, "QGDBG x=%d y=%d first=%d last=%d qa=%d qb=%d pred=%d diff=%d wpp=%d\n",
-                    qgx, qgy, first_row, dec->last_qpy, qa, qb, dec->qg_pred,
-                    (int)dec->pps->diff_cu_qp_delta_depth,
-                    (int)dec->pps->entropy_coding_sync_enabled);
         dec->cu_qp = dec->qg_pred % 52;
         if (dec->qp_grid)
             dec->qp_grid[(qgy / 32) * dec->qp_stride + qgx / 32] = (uint8_t)dec->cu_qp;
@@ -1074,25 +898,11 @@ static void decode_quadtree(QwHevcDecoder *dec, int x, int y, int log2_size,
         int avail_a = y > 0;
         if (avail_l && get_ct_depth(dec, x - 1, y) > depth) cond_l = 1;
         if (avail_a && get_ct_depth(dec, x, y - 1) > depth) cond_a = 1;
-        qw_cond_l = cond_l;
-        qw_cond_a = cond_a;
         split_ctx = cond_l + cond_a;
-        syn("split");
-        qwhevc_cabac_set_tag("split");
-        if (getenv("QW_SPLITDBG") && x == 544 && y == 48)
-            fprintf(stderr, "QSPL pre idx=%ld ctx=%d state=%d mps=%d\n",
-                    qwhevc_cabac_bin_count(), split_ctx,
-                    dec->ctx.split_cu[split_ctx] >> 1, dec->ctx.split_cu[split_ctx] & 1);
         split = qwhevc_cabac_bin(&dec->cab, &dec->ctx.split_cu[split_ctx]);
-        if (getenv("QW_SPLITDBG") && x == 544 && y == 48)
-            fprintf(stderr, "QSPL post bit=%d state=%d mps=%d\n", split,
-                    dec->ctx.split_cu[split_ctx] >> 1, dec->ctx.split_cu[split_ctx] & 1);
     } else if (log2_size > (int)dec->sps->log2_min_cb_size) {
         split = 1;
     }
-    if (dec->trace && x < 1280 && y < 64)
-        fprintf(stderr, "QSPLIT %d %d ctDepth=%d condL=%d condA=%d ctx=%d split=%d\n", x, y,
-                depth, qw_cond_l, qw_cond_a, split_ctx, split);
     if (split) {
         int half = size / 2;
         decode_quadtree(dec, x, y, log2_size - 1, depth + 1);
@@ -1128,8 +938,6 @@ int qwhevc_decode_ctu(QwHevcDecoder *dec, int ctb_x, int ctb_y)
     decode_sao(dec, ctb_x, ctb_y);
     decode_quadtree(dec, x, y, (int)dec->sps->log2_ctb_size, 0);
     /* end_of_slice_segment_flag is coded after every CTU. */
-    syn("eos");
-    qwhevc_cabac_set_tag("eos");
     dec->end_of_slice = qwhevc_cabac_term(&dec->cab);
     return !dec->cab.error;
 }

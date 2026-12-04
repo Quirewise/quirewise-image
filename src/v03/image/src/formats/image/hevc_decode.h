@@ -48,17 +48,15 @@ typedef struct QwHevcDecoder {
     int mode_stride;
     int coeffs[32 * 32];
     int num_coeffs;
-    int probe_done;
     int cu_qp_delta_coded;
     int end_of_slice;
     void *recon;
-    int trace;
 } QwHevcDecoder;
 
 void qwhevc_decoder_init(QwHevcDecoder *dec, const QwHevcSps *sps,
                          const QwHevcPps *pps, const uint8_t *cabac_data,
                          size_t cabac_size, int slice_type, int slice_qp,
-                         int sao_luma, int sao_chroma, int trace);
+                         int sao_luma, int sao_chroma);
 void qwhevc_decoder_free(QwHevcDecoder *dec);
 
 /* Decodes the syntax of one coding tree unit (SAO + quadtree + CU modes). */
