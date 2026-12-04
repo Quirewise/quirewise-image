@@ -32,9 +32,8 @@ endif()
 
 file(GLOB_RECURSE QW_IMAGE_ABSORBED CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/src/v03/*.c")
-# optional_codec_stubs.c owns the JPEG XL probe; the full parser is not part of
-# the default v0.3 target and would duplicate the symbol.
-list(FILTER QW_IMAGE_ABSORBED EXCLUDE REGEX "jxl_parser\\.c$")
+# The JPEG XL container probe is provided by jxl_parser.c; the decoder is still
+# limited to the header/ANS groundwork, so the probe stays the public surface.
 
 add_library(quirewise_image ${QW_LIBRARY_TYPE}
     src/image_provider.c

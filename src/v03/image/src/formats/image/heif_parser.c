@@ -428,7 +428,3 @@ int qwimage_avif_probe(const void *data, size_t size)
     return heif_parse(data, size, 1);
 }
 
-int qwimage_heic_probe(const void *data, size_t size)
-{
-    return heif_parse(data, size, 0);
-}

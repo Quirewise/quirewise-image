@@ -17,6 +17,9 @@ typedef struct FormatCase {
 } FormatCase;
 
 static const FormatCase format_cases[] = {
+    {"jxl_lossless_32x24.jxl", "jxl_lossless_32x24.jxl.rgb24", 32, 24, 0},
+    {"avif_lossless_32x24.avif", "avif_lossless_32x24.avif.rgb24", 32, 24, 0},
+    {"avif_plain_32x24.avif", "avif_plain_32x24.avif.rgb24", 32, 24, 0},
     {"psd16_16x16.psd", "rgb16_16x16.rgb24", 16, 16, 0},
     {"psd-layered.psd", "psd-layered.psd.rgb24", 8, 8, 0},
     {"ipl_16x12.ipl", "ipl_16x12.ipl.rgb24", 16, 12, 1},
