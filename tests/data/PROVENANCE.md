@@ -3,7 +3,7 @@
 This directory contains only fixtures. None of them are installed, exported or
 shipped in the release packages; they exist for `ctest`.
 
-## `jp2/t803_*` â€?ITU-T T.803 conformance attachment
+## `jp2/t803_*` -ITU-T T.803 conformance attachment
 
 Extracted byte-for-byte from the official ITU-T T.803 (V3, 02/2024) conformance
 attachment (see `T803_PROFILE0_NOTICE.md` for the exact file mapping).
@@ -530,3 +530,21 @@ ImageMagick 7.1.2 FL32 write of 24x16 and 8x4 RGB images (16-byte
 header + interleaved float32 RGB samples). Reference:
 `magick <fixture> -depth 8 RGB:<fixture>.rgb24`. No third-party
 imagery.
+
+## `formats/avif_*`, `formats/heic_*`, `formats/jxl_*`
+
+Synthetic codec fixtures for the v0.9 in-tree AVIF (AV1), HEIC (HEVC) and
+JPEG XL decoders. They are encoded from deterministic local patterns only:
+
+- `formats/avif_*`: the 32x24 / 64x48 `magick gradient:red-blue` pattern (or
+  the 256x256 ramp) encoded with ffmpeg 7.x - libaom-av1 for the 4:4:4 and the
+  early 4:2:0 samples, libsvtav1 and librav1e for 4:2:0.
+- `formats/heic_*`: the 32x24 gradient and a 128x96 multi-slice gradient
+  encoded with libx265 through libheif (`heif-enc`) during v0.9 development.
+- `formats/jxl_*`: the 32x24 gradient encoded by libjxl (lossless modular,
+  distance 0).
+
+Every `.rgb24` reference next to these files is the ffmpeg decode of the
+fixture (`ffmpeg -i fixture -f rawvideo -pix_fmt rgb24`), not this decoder's
+output. `tools/make_codec_fixtures.py` reproduces the AVIF and JXL fixtures.
+No third-party imagery.

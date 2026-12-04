@@ -105,6 +105,10 @@ if(BUILD_TESTING)
     qw_image_test(quirewise_image_webp_animation_test tests/webp_animation_test.c)
     target_compile_definitions(quirewise_image_webp_animation_test PRIVATE
         QUIREWISE_IMAGE_WEBP_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data/webp")
+    qw_image_test(quirewise_image_provider_surface_test
+        tests/image_provider_surface_test.c)
+    target_compile_definitions(quirewise_image_provider_surface_test PRIVATE
+        QUIREWISE_IMAGE_PROVIDER_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data/formats")
 
     add_executable(quirewise_image_jp2_coverage_fuzzer tests/jp2_coverage_fuzzer.c)
     target_compile_features(quirewise_image_jp2_coverage_fuzzer PRIVATE c_std_11)

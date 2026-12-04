@@ -18,7 +18,8 @@ static const char *const qw_image_formats[] = {
     "mat", "ff", "dcx", "apng", "aai", "wpg", "xv", "cin", "ipl",
     "pgx", "pdb",
     "vips",
-    "sf3", "art", "pict", "fl32"};
+    "sf3", "art", "pict", "fl32",
+    "avif", "heic", "jxl"};
 
 static const QwExtension qw_image_extensions[] = {
     {".png", "png"},  {".jpg", "jpg"},   {".jpeg", "jpg"},
@@ -42,7 +43,9 @@ static const QwExtension qw_image_extensions[] = {
     {".ipl", "ipl"}, {".pgx", "pgx"},
     {".vips", "vips"},
     {".sf3", "sf3"}, {".art", "art"}, {".pict", "pict"}, {".pct", "pict"},
-    {".fl32", "fl32"}};
+    {".fl32", "fl32"},
+    {".avif", "avif"}, {".heic", "heic"}, {".heif", "heic"}, {".hif", "heic"},
+    {".jxl", "jxl"}};
 
 static const char *const qw_image_targets[] = {
     "png", "bmp", "tiff", "jpg", "webp", "tga",
@@ -105,6 +108,23 @@ static const uint8_t qw_magic_dpx_le[] = {'X', 'P', 'D', 'S'};
 static const uint8_t qw_magic_miff[] = {'i', 'd', '=', 'I', 'm', 'a', 'g',
                                         'e', 'M', 'a', 'g', 'i', 'c', 'k'};
 static const uint8_t qw_magic_exr[] = {0x76u, 0x2Fu, 0x31u, 0x01u};
+/* ISO BMFF files put the ftyp box at offset 4 and its major brand at 8. */
+static const uint8_t qw_magic_ftyp_avif[] = {'f', 't', 'y', 'p', 'a', 'v',
+                                             'i', 'f'};
+static const uint8_t qw_magic_ftyp_avis[] = {'f', 't', 'y', 'p', 'a', 'v',
+                                             'i', 's'};
+static const uint8_t qw_magic_ftyp_heic[] = {'f', 't', 'y', 'p', 'h', 'e',
+                                             'i', 'c'};
+static const uint8_t qw_magic_ftyp_heix[] = {'f', 't', 'y', 'p', 'h', 'e',
+                                             'i', 'x'};
+static const uint8_t qw_magic_ftyp_hevc[] = {'f', 't', 'y', 'p', 'h', 'e',
+                                             'v', 'c'};
+static const uint8_t qw_magic_ftyp_hevx[] = {'f', 't', 'y', 'p', 'h', 'e',
+                                             'v', 'x'};
+static const uint8_t qw_magic_jxl[] = {0xFFu, 0x0Au};
+static const uint8_t qw_magic_jxl_container[] = {
+    0x00u, 0x00u, 0x00u, 0x0Cu, 'J',    'X',
+    'L',   ' ',   0x0Du, 0x0Au, 0x87u, 0x0Au};
 
 static const QwMagic qw_image_magic[] = {
     {qw_magic_png, sizeof(qw_magic_png), 0, "png", 100},
@@ -152,7 +172,15 @@ static const QwMagic qw_image_magic[] = {
     {qw_magic_pgx, sizeof(qw_magic_pgx), 0, "pgx", 99},
     {qw_magic_vips, sizeof(qw_magic_vips), 0, "vips", 100},
     {qw_magic_sf3, sizeof(qw_magic_sf3), 0, "sf3", 101},
-    {qw_magic_fl32, sizeof(qw_magic_fl32), 0, "fl32", 102}};
+    {qw_magic_fl32, sizeof(qw_magic_fl32), 0, "fl32", 102},
+    {qw_magic_ftyp_avif, sizeof(qw_magic_ftyp_avif), 4, "avif", 97},
+    {qw_magic_ftyp_avis, sizeof(qw_magic_ftyp_avis), 4, "avif", 97},
+    {qw_magic_ftyp_heic, sizeof(qw_magic_ftyp_heic), 4, "heic", 97},
+    {qw_magic_ftyp_heix, sizeof(qw_magic_ftyp_heix), 4, "heic", 97},
+    {qw_magic_ftyp_hevc, sizeof(qw_magic_ftyp_hevc), 4, "heic", 97},
+    {qw_magic_ftyp_hevx, sizeof(qw_magic_ftyp_hevx), 4, "heic", 97},
+    {qw_magic_jxl, sizeof(qw_magic_jxl), 0, "jxl", 98},
+    {qw_magic_jxl_container, sizeof(qw_magic_jxl_container), 0, "jxl", 99}};
 
 /* ---------------------------------------------------------------- helpers --- */
 
@@ -330,6 +358,15 @@ static const char *qw_image_mime(const char *format) {
     }
     if (strcmp(format, "exr") == 0) {
         return "image/x-exr";
+    }
+    if (strcmp(format, "avif") == 0) {
+        return "image/avif";
+    }
+    if (strcmp(format, "heic") == 0 || strcmp(format, "heif") == 0) {
+        return "image/heic";
+    }
+    if (strcmp(format, "jxl") == 0) {
+        return "image/jxl";
     }
     return "application/octet-stream";
 }

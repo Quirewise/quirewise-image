@@ -37,8 +37,25 @@ PCX and Sun RAS cover 1-bit bilevel (0 = white, matching ImageMagick) as well
 as 4/8-bit indexed and 24-bit direct pixels;
 ICO/CUR pick the largest entry.
 
-56 read formats, 20 write targets (PNG, BMP, TIFF, JPEG, WebP, TGA, QOI, PPM,
+62 read formats, 20 write targets (PNG, BMP, TIFF, JPEG, WebP, TGA, QOI, PPM,
 GIF, HDR, SGI, PCX, PAM, MTV, AVS, DDS, farbfeld, AAI, Sun RAS, MIFF).
+
+The v0.9 codecs are implemented in-tree with no bundled third-party decoder:
+
+- **AVIF** (AV1 intra, 8-bit): OBU/sequence/frame parsing, tiles, intra
+  prediction, CFL, palette, filter-intra, transforms, deblocking, CDEF and loop
+  restoration; RGB output matches ffmpeg/aomdec byte for byte on the fixture
+  corpus. 10/12-bit streams and some encoder-specific 4:2:0 bitstreams are
+  still rejected or tracked as known limits (see the workspace v0.9 report).
+- **HEIC** (HEVC intra, 8-bit): CABAC, intra prediction, transform/quantisation,
+  deblocking and SAO; YUV and RGB match libde265/ffmpeg byte for byte.
+- **JPEG XL** (lossless modular subset): container probe, ANS decoder,
+  histograms and modular channel decoding; general VarDCT streams are not
+  implemented yet.
+
+The provider registers `avif`, `heic` and `jxl` format ids, the
+`.avif`/`.heic`/`.heif`/`.hif`/`.jxl` extensions and the `ftyp`/`FF 0A` magic
+rules, so `quirewise read` and `convert` reach them without `--format`.
 
 CMake target: `Quirewise::Image`
 Public header: `quirewise/image/image.h`
@@ -58,4 +75,4 @@ targets rasterize the page instead: images are composited onto a white canvas
 at the page size with nearest-neighbour upscaling and bilinear downscaling,
 honouring the page rotation (text is not drawn).
 
-Part of the Quirewise 15-package source tree. See the workspace README for the full build and release instructions.
+Part of the Quirewise 16-package source tree. See the workspace README for the full build and release instructions.

@@ -29,6 +29,8 @@ static const FormatCase format_cases[] = {
     {"avif_svt_128x96.avif", "avif_svt_128x96.avif.rgb24", 128, 96, 0},
     {"avif_rav1e_128x96.avif", "avif_rav1e_128x96.avif.rgb24", 128, 96, 0},
     {"avif_ramp_256x256.avif", "avif_ramp_256x256.avif.rgb24", 256, 256, 0},
+    {"avif_aom444_64x48.avif", "avif_aom444_64x48.avif.rgb24", 64, 48, 0},
+    {"avif_rav1e420_64x48.avif", "avif_rav1e420_64x48.avif.rgb24", 64, 48, 0},
     {"heic_intra_32x24.heic", "heic_intra_32x24.heic.rgb24", 32, 24, 0},
     {"heic_rows_128x96.heic", "heic_rows_128x96.heic.rgb24", 128, 96, 0},
     {"psd16_16x16.psd", "rgb16_16x16.rgb24", 16, 16, 0},
