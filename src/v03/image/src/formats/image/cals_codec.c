@@ -4,7 +4,7 @@
 
 #include "image_internal.h"
 
-#include "quirewise/base/ccitt.h"
+#include "quirewise/ccitt/ccitt.h"
 #include "quirewise/base/status.h"
 
 #include <stdint.h>
@@ -86,14 +86,14 @@ int qwimage_cals_decode_page(const void *data, size_t size,
         !qwimage_dimensions_within_limits(width, height)) {
         return QW_STATUS_ERR_RESOURCE_LIMIT;
     }
-    stride = qwbase_ccitt_row_bytes(width);
+    stride = qwccitt_row_bytes(width);
     bits_size = stride * (size_t)height;
     if (bits_size == 0u) {
         return QW_STATUS_ERR_FORMAT;
     }
     bits = (uint8_t *)calloc(bits_size ? bits_size : 1u, 1u);
     if (bits == NULL) return QW_STATUS_ERR_OUT_OF_MEMORY;
-    if (!qwbase_ccitt_g4_decode(bytes + CALS_HEADER_SIZE,
+    if (!qwccitt_g4_decode(bytes + CALS_HEADER_SIZE,
                                 size - CALS_HEADER_SIZE, width, height, bits,
                                 bits_size)) {
         free(bits);

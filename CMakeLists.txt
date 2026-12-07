@@ -29,6 +29,14 @@ if(NOT TARGET Quirewise::Base)
         find_package(QuirewiseBase CONFIG REQUIRED)
     endif()
 endif()
+# TIFF/CALS Group 3/4 strips are decoded by the standalone CCITT package.
+if(NOT TARGET Quirewise::Ccitt)
+    if(QUIREWISE_CCITT_SOURCE_DIR)
+        add_subdirectory("${QUIREWISE_CCITT_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/quirewise-ccitt")
+    else()
+        find_package(QuirewiseCcitt CONFIG REQUIRED)
+    endif()
+endif()
 
 file(GLOB_RECURSE QW_IMAGE_ABSORBED CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/src/v03/*.c")
@@ -58,7 +66,8 @@ target_include_directories(quirewise_image
         "${CMAKE_CURRENT_SOURCE_DIR}/src/v03/image/src/formats/image")
 target_link_libraries(quirewise_image
     PUBLIC Quirewise::Core
-    PUBLIC Quirewise::Base)
+    PUBLIC Quirewise::Base
+    PUBLIC Quirewise::Ccitt)
 if(UNIX)
     target_link_libraries(quirewise_image PRIVATE m)
 endif()

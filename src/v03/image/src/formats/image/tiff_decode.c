@@ -1,7 +1,7 @@
 #include "tiff_decode.h"
 #include "image_internal.h"
 
-#include "quirewise/base/ccitt.h"
+#include "quirewise/ccitt/ccitt.h"
 
 #include "quirewise/base/status.h"
 
@@ -993,7 +993,7 @@ static int tiff_decode_block(const QwTiffFile *file,
         }
     } else if (info->compression == TIFF_COMPRESSION_CCITT_T4 ||
                info->compression == TIFF_COMPRESSION_CCITT_T6) {
-        size_t stride = qwbase_ccitt_row_bytes(width);
+        size_t stride = qwccitt_row_bytes(width);
         size_t bits_size = stride * rows;
         uint8_t *bits;
         int decoded;
@@ -1001,13 +1001,13 @@ static int tiff_decode_block(const QwTiffFile *file,
         bits = (uint8_t *)malloc(bits_size ? bits_size : 1u);
         if (!bits) return QW_STATUS_ERR_OUT_OF_MEMORY;
         if (info->compression == TIFF_COMPRESSION_CCITT_T6) {
-            decoded = qwbase_ccitt_g4_decode(source, source_size, width, rows,
+            decoded = qwccitt_g4_decode(source, source_size, width, rows,
                                              bits, bits_size);
         } else if (info->t4_2d) {
-            decoded = qwbase_ccitt_g3_2d_decode(source, source_size, width,
+            decoded = qwccitt_g3_2d_decode(source, source_size, width,
                                                 rows, bits, bits_size);
         } else {
-            decoded = qwbase_ccitt_g3_1d_decode(source, source_size, width,
+            decoded = qwccitt_g3_1d_decode(source, source_size, width,
                                                 rows, bits, bits_size);
         }
         if (!decoded) {
