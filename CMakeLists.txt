@@ -37,6 +37,14 @@ if(NOT TARGET Quirewise::Ccitt)
         find_package(QuirewiseCcitt CONFIG REQUIRED)
     endif()
 endif()
+# MIFF bzip2 payloads come from the standalone bzip2 package.
+if(NOT TARGET Quirewise::Bzip2)
+    if(QUIREWISE_BZIP2_SOURCE_DIR)
+        add_subdirectory("${QUIREWISE_BZIP2_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/quirewise-bzip2")
+    else()
+        find_package(QuirewiseBzip2 CONFIG REQUIRED)
+    endif()
+endif()
 
 file(GLOB_RECURSE QW_IMAGE_ABSORBED CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/src/v03/*.c")
@@ -67,7 +75,8 @@ target_include_directories(quirewise_image
 target_link_libraries(quirewise_image
     PUBLIC Quirewise::Core
     PUBLIC Quirewise::Base
-    PUBLIC Quirewise::Ccitt)
+    PUBLIC Quirewise::Ccitt
+    PUBLIC Quirewise::Bzip2)
 if(UNIX)
     target_link_libraries(quirewise_image PRIVATE m)
 endif()

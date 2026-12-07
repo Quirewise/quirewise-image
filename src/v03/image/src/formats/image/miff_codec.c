@@ -1,7 +1,7 @@
 #include "image_internal.h"
 
 #include "quirewise/base/compression.h"
-#include "quirewise/base/bzip2.h"
+#include "quirewise/bzip2/bzip2.h"
 #include "quirewise/base/status.h"
 
 #include <math.h>
@@ -397,7 +397,7 @@ static int miff_read_samples(const uint8_t *bytes,
             return 1;
         }
         if (header->compression == MIFF_COMPRESSION_BZIP) {
-            ok = qwbase_bzip2_decompress(joined, joined_size, samples,
+            ok = qwbzip2_decompress(joined, joined_size, samples,
                                          expected);
             free(joined);
             if (!ok) {
