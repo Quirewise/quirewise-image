@@ -945,13 +945,13 @@ static int dwa_inflate(const uint8_t *source,
                        size_t capacity,
                        size_t *written)
 {
-    QwDeflateInflateStatus status;
+    QwStatus status;
 
     *written = 0u;
     if (source_size == 0u) return 0;
     status = qwdeflate_inflate_zlib_bounded(
         source, source_size, destination, capacity, written);
-    return status == QWDEFLATE_INFLATE_OK;
+    return status == QW_STATUS_OK;
 }
 
 int qwimage_exr_dwa_decompress(const uint8_t *source,

@@ -395,7 +395,7 @@ static int png_inflate_idat(const uint8_t *compressed,
 {
     if (!compressed || !raw) return 0;
     return qwdeflate_inflate_zlib(compressed, compressed_size, raw,
-                                       raw_size);
+                                  raw_size) == QW_STATUS_OK;
 }
 
 static uint8_t png_paeth(uint8_t left, uint8_t above, uint8_t upper_left)

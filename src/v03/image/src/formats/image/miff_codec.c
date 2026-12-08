@@ -409,7 +409,7 @@ static int miff_read_samples(const uint8_t *bytes,
             return 1;
         }
         ok = qwdeflate_inflate_zlib(joined, joined_size, samples,
-                                             expected);
+                                    expected) == QW_STATUS_OK;
         if (!ok && joined_size > 2u) {
             /* ImageMagick terminates MIFF Zip streams with Z_SYNC_FLUSH, so
              * the zlib trailer is missing: close the raw deflate stream with
@@ -423,8 +423,8 @@ static int miff_read_samples(const uint8_t *bytes,
                 memcpy(padded + joined_size - 2u, final_block,
                        sizeof(final_block));
                 ok = qwdeflate_inflate_raw(
-                    padded, joined_size - 2u + sizeof(final_block), samples,
-                    expected);
+                         padded, joined_size - 2u + sizeof(final_block),
+                         samples, expected) == QW_STATUS_OK;
                 free(padded);
             }
         }

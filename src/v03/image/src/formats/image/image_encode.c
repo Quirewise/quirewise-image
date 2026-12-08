@@ -171,8 +171,8 @@ static int image_encode_png(const QwImage *image, uint8_t **out_data,
         free(raw);
         return (int)QWIMAGE_ERR_OUT_OF_MEMORY;
     }
-    if (!qwdeflate_deflate_zlib(raw, raw_size, zlib_data,
-                                     zlib_capacity, &zlib_size)) {
+    if (qwdeflate_deflate_zlib(raw, raw_size, zlib_data,
+                                     zlib_capacity, &zlib_size) != QW_STATUS_OK) {
         free(raw);
         free(zlib_data);
         return (int)QWIMAGE_ERR_OUT_OF_MEMORY;
@@ -334,7 +334,7 @@ static int image_encode_tiff(const QwImage *image, uint8_t **out_data,
         if (compressed) {
             size_t produced = 0u;
             if (qwdeflate_deflate_zlib(raw, pixel_bytes, compressed,
-                                            bound, &produced) &&
+                                       bound, &produced) == QW_STATUS_OK &&
                 produced < pixel_bytes) {
                 strip = compressed;
                 strip_size = produced;

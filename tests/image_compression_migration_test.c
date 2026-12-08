@@ -130,7 +130,7 @@ static int test_png_zlib_path(void)
     size_t png_size = 0u;
     CHECK(qwdeflate_deflate_zlib_stored(
         raw_pixels, sizeof(raw_pixels), compressed, sizeof(compressed),
-        &compressed_size));
+        &compressed_size) == QW_STATUS_OK);
     memcpy(png, signature, sizeof(signature));
     png_size = sizeof(signature);
     CHECK(append_png_chunk(png, sizeof(png), &png_size, "IHDR",
@@ -162,7 +162,7 @@ static int test_xcf_zlib_tile_path(void)
     uint32_t tile_offset;
     CHECK(qwdeflate_deflate_zlib_stored(
         raw_pixels, sizeof(raw_pixels), compressed, sizeof(compressed),
-        &compressed_size));
+        &compressed_size) == QW_STATUS_OK);
     CHECK(sizeof(magic) <= sizeof(xcf));
     memcpy(xcf, magic, sizeof(magic));
     position = sizeof(magic);
@@ -238,11 +238,11 @@ static int test_tiff_deflate_variant(int raw_deflate)
     if (raw_deflate) {
         CHECK(qwdeflate_deflate_raw_stored(
             raw_pixels, sizeof(raw_pixels), compressed, sizeof(compressed),
-            &compressed_size));
+            &compressed_size) == QW_STATUS_OK);
     } else {
         CHECK(qwdeflate_deflate_zlib_stored(
             raw_pixels, sizeof(raw_pixels), compressed, sizeof(compressed),
-            &compressed_size));
+            &compressed_size) == QW_STATUS_OK);
     }
     CHECK(compressed_size <= sizeof(tiff) - TIFF_STRIP_OFFSET);
 

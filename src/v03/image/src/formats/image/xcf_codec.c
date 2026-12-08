@@ -468,7 +468,9 @@ static int xcf_decode_tile(const QwXcfReader *reader, uint64_t tile_offset,
     }
     if (compression == 2u) {
         return qwdeflate_inflate_zlib(input, input_size, tile, tile_size)
-            ? QW_STATUS_OK : QW_STATUS_ERR_FORMAT;
+                   == QW_STATUS_OK
+               ? QW_STATUS_OK
+               : QW_STATUS_ERR_FORMAT;
     }
     return QW_STATUS_ERR_UNSUPPORTED;
 }

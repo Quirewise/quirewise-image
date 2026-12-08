@@ -757,10 +757,10 @@ static int tiff_inflate_attempt(const uint8_t *source,
 {
     if (zlib_wrapped) {
         return qwdeflate_inflate_zlib(source, source_size, destination,
-                                           destination_size);
+                                      destination_size) == QW_STATUS_OK;
     }
     return qwdeflate_inflate_raw(source, source_size, destination,
-                                      destination_size);
+                                 destination_size) == QW_STATUS_OK;
 }
 
 static int tiff_unpack_deflate(const uint8_t *source,

@@ -531,10 +531,10 @@ static int exr_pxr24_decompress(const uint8_t *source, size_t source_size,
     temp = (uint8_t *)malloc(expected ? expected : 1u);
     if (temp == NULL) return 0;
     {
-        QwDeflateInflateStatus status =
+        QwStatus status =
             qwdeflate_inflate_zlib_bounded(source, source_size, temp,
                                                     expected, &written);
-        if (status != QWDEFLATE_INFLATE_OK || written != expected) {
+        if (status != QW_STATUS_OK || written != expected) {
             free(temp);
             return 0;
         }
@@ -604,12 +604,12 @@ static int exr_decompress_block(const uint8_t *source, size_t source_size,
     } else if (compression == EXR_COMPRESSION_ZIPS ||
                compression == EXR_COMPRESSION_ZIP) {
         size_t written = 0u;
-        QwDeflateInflateStatus status =
+        QwStatus status =
             qwdeflate_inflate_zlib_bounded(source, source_size,
                                                     destination,
                                                     destination_size,
                                                     &written);
-        if (status != QWDEFLATE_INFLATE_OK ||
+        if (status != QW_STATUS_OK ||
             written != destination_size) {
             return 0;
         }

@@ -400,9 +400,8 @@ if (!out_page || !ps_read_header(data, size, version, &header)) {
             for (end = position + 2u; end <= size; ++end) {
                 if (end != size && bytes[end] != 0x78u) continue;
                 if (qwdeflate_inflate_zlib(bytes + position,
-                                                    end - position,
-                                                    channel_data,
-                                                    expected)) {
+                                           end - position, channel_data,
+                                           expected) == QW_STATUS_OK) {
                     inflated = 1;
                     break;
                 }
