@@ -3,6 +3,7 @@
 
 #include "quirewise/types/status.h"
 #include "quirewise/jpeg/jpeg.h"
+#include "quirewise/jp2/jp2.h"
 #include "tiff_decode.h"
 #include <limits.h>
 #include <stdint.h>
@@ -353,8 +354,8 @@ int qwimage_decode_page(const void *data,
         if (jpeg_rc != QW_STATUS_OK) return jpeg_rc;
         jpeg_parsed = 1;
     }
-    if (qwimage_jp2_probe(data, size)) {
-        return qwimage_jp2_decode_page(data, size, out_page);
+    if (qwjp2_probe(data, size) == QW_STATUS_OK) {
+        return qwjp2_decode(data, size, out_page);
     }
     if (qwimage_psd_probe(data, size)) {
         return qwimage_psd_decode_page(data, size, out_page);

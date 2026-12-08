@@ -488,14 +488,6 @@ int qwimage_exr_dwa_decompress(const uint8_t *source,
                                size_t channel_count);
 int qwimage_exr_probe(const void *data, size_t size);
 int qwimage_exr_decode_page(const void *data, size_t size, QwPageImage *out_page);
-int qwimage_jp2_probe(const void *data, size_t size);
-int qwimage_jp2_validate_structure(const void *data, size_t size);
-int qwimage_jp2_decode_internal_gray8(const void *data, size_t size,
-                                      QwPageImage *out_page);
-int qwimage_jp2_decode_internal_gray8_reduced(const void *data, size_t size,
-                                              uint8_t resolution_reduction,
-                                              QwPageImage *out_page);
-int qwimage_jp2_decode_page(const void *data, size_t size, QwPageImage *out_page);
 int qwimage_avif_probe(const void *data, size_t size);
 int qwimage_avif_decode_page(const void *data, size_t size,
                         QwPageImage *out_page);

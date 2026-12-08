@@ -1,5 +1,7 @@
 #include "image_internal.h"
 
+#include <quirewise/jp2/jp2.h>
+
 #if defined(QW_JP2_FUZZ_PUBLIC_DISPATCH)
 #include <quirewise/image/internal/image.h>
 #endif
@@ -126,7 +128,7 @@ static void qwimage_jp2_fuzz_run_input(const uint8_t *data,
     int invalid_output = 0;
 
     qwimage_jp2_fuzz_previous_location = 0u;
-    structure_rc = qwimage_jp2_validate_structure(data, size);
+    structure_rc = qwjp2_validate_structure(data, size);
     if (collect_stats && structure_rc == QW_STATUS_OK) {
         ++qwimage_jp2_fuzz_stats.structure_valid;
     }
@@ -169,7 +171,7 @@ static void qwimage_jp2_fuzz_run_input(const uint8_t *data,
     }
     qwimage_free(&image);
 #else
-    decode_rc = qwimage_jp2_decode_internal_gray8(data, size, &page);
+    decode_rc = qwjp2_decode(data, size, &page);
     if (decode_rc == QW_STATUS_OK) {
         size_t channels = page.kind == QW_PAGE_IMAGE_GRAY8 ? 1u :
                           page.kind == QW_PAGE_IMAGE_RGB24 ? 3u : 0u;

@@ -1,5 +1,6 @@
 #include "quirewise/image/internal/image.h"
 #include "quirewise/jpeg/jpeg.h"
+#include "quirewise/jp2/jp2.h"
 
 #include "image_internal.h"
 #include "tiff_decode.h"
@@ -31,7 +32,7 @@ int qwimage_probe(const void *data, size_t size)
                              &webp_has_animation) == QW_STATUS_OK;
     }
     return qwimage_png_probe(data, size) || qwimage_bmp_probe(data, size) ||
-           qwimage_gif_probe(data, size) || qwimage_jp2_probe(data, size) ||
+           qwimage_gif_probe(data, size) || qwjp2_probe(data, size) == QW_STATUS_OK ||
            qwimage_pcx_probe(data, size) || qwimage_pfm_probe(data, size) ||
            qwimage_dds_probe(data, size) || qwimage_xpm_probe(data, size) ||
            qwimage_sgi_probe(data, size) || qwimage_ras_probe(data, size) ||

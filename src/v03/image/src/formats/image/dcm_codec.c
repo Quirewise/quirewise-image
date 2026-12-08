@@ -1,5 +1,6 @@
 #include "image_internal.h"
 #include "quirewise/jpeg/jpeg.h"
+#include "quirewise/jp2/jp2.h"
 #include "../../core/byte_utils.h"
 
 #include "quirewise/types/status.h"
@@ -457,7 +458,7 @@ static int dcm_decode_encapsulated(const uint8_t *bytes, size_t size,
             return QW_STATUS_OK;
         }
     }
-    if (qwimage_jp2_decode_page(payload, total, &decoded) != QW_STATUS_OK) {
+    if (qwjp2_decode(payload, total, &decoded) != QW_STATUS_OK) {
         free(payload);
         return QW_STATUS_ERR_DECODE;
     }
