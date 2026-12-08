@@ -1,6 +1,6 @@
 /* First-party CALS (Type 1) decoder: a 2048-byte ASCII header followed by a
  * CCITT Group 4 bilevel raster. The raster size comes from the "rpelcnt"
- * field; the Group 4 codec already lives in quirewise-base. */
+ * field; the Group 4 codec lives in quirewise-ccitt. */
 
 #include "image_internal.h"
 
