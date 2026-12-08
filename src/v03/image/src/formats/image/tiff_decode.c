@@ -3,7 +3,7 @@
 
 #include "quirewise/ccitt/ccitt.h"
 
-#include "quirewise/base/status.h"
+#include "quirewise/types/status.h"
 
 #include <quirewise/base/compression.h>
 
@@ -1303,7 +1303,7 @@ static uint8_t tiff_composite_alpha(uint8_t color,
 
 static int tiff_decode_cmyk_jpeg(const QwTiffFile *file,
                                  const QwTiffImageInfo *info,
-                                 QwBasePageImage *out)
+                                 QwPageImage *out)
 {
     size_t strip_count;
     uint8_t *pixels;
@@ -1388,7 +1388,7 @@ static int tiff_decode_cmyk_jpeg(const QwTiffFile *file,
 int qwimage_tiff_decode_page(const uint8_t *data,
                         size_t size,
                         size_t page_index,
-                        QwBasePageImage *out)
+                        QwPageImage *out)
 {
     QwTiffFile file;
     QwTiffDirectory directory;

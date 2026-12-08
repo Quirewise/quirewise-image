@@ -1,7 +1,7 @@
 #include "image_internal.h"
 #include "../../core/byte_utils.h"
 
-#include "quirewise/base/status.h"
+#include "quirewise/types/status.h"
 #include "jpeg_decoder.h"
 #include "tiff_decode.h"
 #include <limits.h>
@@ -256,7 +256,7 @@ int qwimage_webp_animation_create_borrowed(const void *data, size_t size,
 }
 
 int qwimage_webp_animation_read(QwWebPAnimation *animation, size_t index,
-                           QwBasePageImage *out_page)
+                           QwPageImage *out_page)
 {
     uint8_t *rgb;
     size_t output_size;
@@ -316,7 +316,7 @@ int qwimage_webp_animation_frame_duration(const QwWebPAnimation *animation,
 
 int qwimage_decode_page(const void *data,
                          size_t size,
-                         QwBasePageImage *out_page)
+                         QwPageImage *out_page)
 {
     uint8_t *decoded = NULL;
     uint8_t *pixels = NULL;
@@ -657,7 +657,7 @@ cleanup:
     return rc;
 }
 
-void qwimage_release_page(QwBasePageImage *page)
+void qwimage_release_page(QwPageImage *page)
 {
     if (!page) {
         return;

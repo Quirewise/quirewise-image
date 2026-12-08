@@ -665,7 +665,7 @@ int qwimage_xcf_probe(const void *data, size_t size)
     return data && xcf_parse_header(&reader, &image);
 }
 
-int qwimage_xcf_decode_page(const void *data, size_t size, QwBasePageImage *out_page)
+int qwimage_xcf_decode_page(const void *data, size_t size, QwPageImage *out_page)
 {
     QwXcfReader reader;
     QwXcfImageInfo image;

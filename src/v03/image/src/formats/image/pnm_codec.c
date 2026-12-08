@@ -1,7 +1,7 @@
 #include "image_internal.h"
 #include "../../core/byte_utils.h"
 
-#include "quirewise/base/status.h"
+#include "quirewise/types/status.h"
 
 #include <limits.h>
 #include <stdint.h>
@@ -276,7 +276,7 @@ static int pnm_read_sample(QwPnmReader *reader, int ascii,
 }
 
 static int pnm_decode_page_internal(const void *data, size_t size,
-                                    QwBasePageImage *out_page)
+                                    QwPageImage *out_page)
 {
     QwPnmReader reader;
     QwPamHeader pam;
@@ -493,7 +493,7 @@ static int pnm_decode_page_internal(const void *data, size_t size,
     return rc;
 }
 
-int qwimage_pnm_decode_page(const void *data, size_t size, QwBasePageImage *out_page)
+int qwimage_pnm_decode_page(const void *data, size_t size, QwPageImage *out_page)
 {
     if (qwimage_pnm_probe(data, size) || qwimage_pam_probe(data, size)) {
         return pnm_decode_page_internal(data, size, out_page);
@@ -501,7 +501,7 @@ int qwimage_pnm_decode_page(const void *data, size_t size, QwBasePageImage *out_
     return QW_STATUS_ERR_UNSUPPORTED;
 }
 
-int qwimage_pnm_encode_page(const QwBasePageImage *page, int pam,
+int qwimage_pnm_encode_page(const QwPageImage *page, int pam,
                        uint8_t **out_data, size_t *out_size)
 {
     size_t channels;

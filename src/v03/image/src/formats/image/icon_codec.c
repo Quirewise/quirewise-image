@@ -1,7 +1,7 @@
 #include "image_internal.h"
 #include "../../core/byte_utils.h"
 
-#include "quirewise/base/status.h"
+#include "quirewise/types/status.h"
 
 #include <limits.h>
 #include <stdint.h>
@@ -115,9 +115,9 @@ static int icon_get_entry(const uint8_t *data,
 static int icon_decode_png(const uint8_t *data,
                            size_t size,
                            const QwIconEntry *entry,
-                           QwBasePageImage *out_page)
+                           QwPageImage *out_page)
 {
-    QwBasePageImage decoded = {0};
+    QwPageImage decoded = {0};
     uint8_t *rgb = NULL;
     size_t pixels;
     size_t output_size;
@@ -176,7 +176,7 @@ static uint8_t icon_and_mask_bit(const uint8_t *mask,
 static int icon_decode_dib(const uint8_t *data,
                            size_t size,
                            const QwIconEntry *entry,
-                           QwBasePageImage *out_page)
+                           QwPageImage *out_page)
 {
     uint32_t header_size;
     int32_t width;
@@ -341,7 +341,7 @@ static int icon_decode_dib(const uint8_t *data,
 int qwimage_icon_decode_best(const void *data,
                              size_t size,
                              int kind,
-                             QwBasePageImage *out_page)
+                             QwPageImage *out_page)
 {
     const uint8_t *bytes = (const uint8_t *)data;
     size_t count = 0u;
@@ -370,7 +370,7 @@ int qwimage_icon_decode_page(const void *data,
                         size_t size,
                         int kind,
                         size_t page_index,
-                        QwBasePageImage *out_page)
+                        QwPageImage *out_page)
 {
     static const uint8_t png_signature[8] = {
         137u, 80u, 78u, 71u, 13u, 10u, 26u, 10u

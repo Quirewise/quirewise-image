@@ -48,7 +48,7 @@ int qwimage_probe(const void *data, size_t size)
 
 int qwimage_decode(const void *data, size_t size, QwImage *out_image)
 {
-    QwBasePageImage page = {0};
+    QwPageImage page = {0};
     size_t channels;
     size_t stride;
     size_t expected_size;

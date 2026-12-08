@@ -24,7 +24,7 @@ int qwimage_farbfeld_probe(const void *data, size_t size)
 }
 
 int qwimage_farbfeld_decode_page(const void *data, size_t size,
-                                 QwBasePageImage *out_page)
+                                 QwPageImage *out_page)
 {
     const uint8_t *bytes = (const uint8_t *)data;
     uint32_t width;

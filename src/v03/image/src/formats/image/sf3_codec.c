@@ -65,7 +65,7 @@ static size_t sf3_sample_size(unsigned format)
 }
 
 int qwimage_sf3_decode_page(const void *data, size_t size,
-                            QwBasePageImage *out_page)
+                            QwPageImage *out_page)
 {
     const uint8_t *bytes = (const uint8_t *)data;
     uint32_t width;

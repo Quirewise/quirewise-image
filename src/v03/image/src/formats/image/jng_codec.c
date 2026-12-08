@@ -10,7 +10,7 @@
 #include "image_internal.h"
 #include "jpeg_decoder.h"
 
-#include "quirewise/base/status.h"
+#include "quirewise/types/status.h"
 
 #include <stdint.h>
 #include <stdlib.h>
@@ -41,7 +41,7 @@ static int jng_append(uint8_t **buffer, size_t *size, const uint8_t *data,
     return 1;
 }
 
-int qwimage_jng_decode_page(const void *data, size_t size, QwBasePageImage *out_page)
+int qwimage_jng_decode_page(const void *data, size_t size, QwPageImage *out_page)
 {
     const uint8_t *bytes = (const uint8_t *)data;
     size_t position;

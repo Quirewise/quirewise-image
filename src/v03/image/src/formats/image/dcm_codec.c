@@ -2,7 +2,7 @@
 #include "jpeg_decoder.h"
 #include "../../core/byte_utils.h"
 
-#include "quirewise/base/status.h"
+#include "quirewise/types/status.h"
 
 #include <stdint.h>
 #include <stdlib.h>
@@ -333,13 +333,13 @@ static int dcm_read_header(const void *data, size_t size, QwDcmHeader *header)
 
 static int dcm_decode_rle(const uint8_t *payload, size_t size,
                           const QwDcmHeader *header,
-                          QwBasePageImage *out_page);
+                          QwPageImage *out_page);
 
 /* Concatenates encapsulated fragments (skipping the basic offset table) and
  * decodes the JPEG / JPEG 2000 payload into an RGB24 page. */
 static int dcm_decode_encapsulated(const uint8_t *bytes, size_t size,
                                    const QwDcmHeader *header,
-                                   QwBasePageImage *out_page)
+                                   QwPageImage *out_page)
 {
     size_t position = header->pixel_offset;
     size_t total = 0u;
@@ -347,7 +347,7 @@ static int dcm_decode_encapsulated(const uint8_t *bytes, size_t size,
     size_t fragment_count = 0u;
     uint8_t *payload;
     size_t copied = 0u;
-    QwBasePageImage decoded;
+    QwPageImage decoded;
 
     for (;;) {
         uint16_t group;
@@ -496,7 +496,7 @@ static int dcm_decode_encapsulated(const uint8_t *bytes, size_t size,
  * significance and colour plane. */
 static int dcm_decode_rle(const uint8_t *payload, size_t size,
                           const QwDcmHeader *header,
-                          QwBasePageImage *out_page)
+                          QwPageImage *out_page)
 {
     uint32_t segments;
     uint32_t rows;
@@ -608,12 +608,12 @@ static int dcm_decode_rle(const uint8_t *payload, size_t size,
 
 static int dcm_decode_native(const uint8_t *bytes, size_t size,
                              const QwDcmHeader *header,
-                             QwBasePageImage *out_page);
+                             QwPageImage *out_page);
 
 int qwimage_dcm_frame_count(const uint8_t *data, size_t size,
                             size_t *out_count);
 int qwimage_dcm_decode_frame(const void *data, size_t size, size_t index,
-                             QwBasePageImage *out_page);
+                             QwPageImage *out_page);
 
 int qwimage_dcm_probe(const void *data, size_t size)
 {
@@ -622,7 +622,7 @@ int qwimage_dcm_probe(const void *data, size_t size)
 }
 
 int qwimage_dcm_decode_page(const void *data, size_t size,
-                            QwBasePageImage *out_page)
+                            QwPageImage *out_page)
 {
     const uint8_t *bytes = (const uint8_t *)data;
     QwDcmHeader header;
@@ -650,7 +650,7 @@ int qwimage_dcm_frame_count(const uint8_t *data, size_t size,
 }
 
 int qwimage_dcm_decode_frame(const void *data, size_t size, size_t index,
-                             QwBasePageImage *out_page)
+                             QwPageImage *out_page)
 {
     const uint8_t *bytes = (const uint8_t *)data;
     QwDcmHeader header;
@@ -837,7 +837,7 @@ int qwimage_dcm_decode_frame(const void *data, size_t size, size_t index,
 
 static int dcm_decode_native(const uint8_t *bytes, size_t size,
                              const QwDcmHeader *header,
-                             QwBasePageImage *out_page)
+                             QwPageImage *out_page)
 {
     uint8_t *pixels;
     size_t output_size;

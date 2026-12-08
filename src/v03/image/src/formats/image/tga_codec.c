@@ -417,7 +417,7 @@ int qwimage_tga_probe(const void *data, size_t size)
 
 int qwimage_tga_decode_page(const void *data,
                        size_t size,
-                       QwBasePageImage *out_page)
+                       QwPageImage *out_page)
 {
     QwTgaInfo info;
     uint8_t *pixels;

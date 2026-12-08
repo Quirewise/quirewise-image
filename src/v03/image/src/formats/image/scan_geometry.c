@@ -1,7 +1,7 @@
 #include "scan_geometry.h"
 #include "../../core/byte_utils.h"
 
-#include "quirewise/base/status.h"
+#include "quirewise/types/status.h"
 
 #include <math.h>
 #include <stddef.h>

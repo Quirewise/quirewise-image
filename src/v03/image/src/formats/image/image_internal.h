@@ -1,8 +1,8 @@
 #ifndef QUIREWISE_IMAGE_IMAGE_INTERNAL_H
 #define QUIREWISE_IMAGE_IMAGE_INTERNAL_H
 
-#include "quirewise/base/format.h"
-#include "quirewise/base/page_contract.h"
+#include "quirewise/types/format.h"
+#include "quirewise/types/page.h"
 #include "../../core/architecture_metadata.h"
 #include "../../core/byte_utils.h"
 #include "../../core/page_document.h"
@@ -113,26 +113,26 @@ enum {
 #define QW_PCD_MAX_INPUT_BYTES ((size_t)64u * 1024u * 1024u)
 
 int qwimage_heic_probe(const void *data, size_t size);
-int qwimage_heic_decode_page(const void *data, size_t size, QwBasePageImage *out_page);
-int qwimage_heic_encode_page(const QwBasePageImage *page,
+int qwimage_heic_decode_page(const void *data, size_t size, QwPageImage *out_page);
+int qwimage_heic_encode_page(const QwPageImage *page,
                         uint8_t **out_data,
                         size_t *out_size);
 int qwimage_raw_probe(const void *data, size_t size);
-int qwimage_raw_decode_page(const void *data, size_t size, QwBasePageImage *out_page);
+int qwimage_raw_decode_page(const void *data, size_t size, QwPageImage *out_page);
 int qwimage_xcf_probe(const void *data, size_t size);
-int qwimage_xcf_decode_page(const void *data, size_t size, QwBasePageImage *out_page);
+int qwimage_xcf_decode_page(const void *data, size_t size, QwPageImage *out_page);
 int qwimage_pcd_probe(const void *data, size_t size);
-int qwimage_pcd_decode_page(const void *data, size_t size, QwBasePageImage *out_page);
+int qwimage_pcd_decode_page(const void *data, size_t size, QwPageImage *out_page);
 int qwimage_png_probe(const void *data, size_t size);
 int qwimage_png_dimensions(const void *data, size_t size,
                      uint32_t *out_width, uint32_t *out_height);
-int qwimage_png_decode_page(const void *data, size_t size, QwBasePageImage *out_page);
+int qwimage_png_decode_page(const void *data, size_t size, QwPageImage *out_page);
 int qwimage_bmp_probe(const void *data, size_t size);
-int qwimage_bmp_decode_page(const void *data, size_t size, QwBasePageImage *out_page);
+int qwimage_bmp_decode_page(const void *data, size_t size, QwPageImage *out_page);
 int qwimage_tga_probe(const void *data, size_t size);
-int qwimage_tga_decode_page(const void *data, size_t size, QwBasePageImage *out_page);
+int qwimage_tga_decode_page(const void *data, size_t size, QwPageImage *out_page);
 int qwimage_pic_probe(const void *data, size_t size);
-int qwimage_pic_decode_page(const void *data, size_t size, QwBasePageImage *out_page);
+int qwimage_pic_decode_page(const void *data, size_t size, QwPageImage *out_page);
 int qwimage_webp_probe(const void *data, size_t size);
 int qwimage_webp_parse(const void *data,
                   size_t size,
@@ -196,19 +196,19 @@ int qwimage_webp_vp8_bpred_above_right(const uint8_t *plane,
                                   size_t macroblock_y,
                                   uint8_t out_samples[4]);
 int qwimage_gif_probe(const void *data, size_t size);
-int qwimage_gif_decode_page(const void *data, size_t size, QwBasePageImage *out_page);
+int qwimage_gif_decode_page(const void *data, size_t size, QwPageImage *out_page);
 int qwimage_gif_frame_count(const uint8_t *data, size_t size, size_t *out_count);
 int qwimage_gif_decode_frame(const void *data, size_t size, size_t frame_index,
-                             QwBasePageImage *out_page);
+                             QwPageImage *out_page);
 int qwimage_jpeg_probe(const void *data, size_t size);
 int qwimage_jpeg_parse(const void *data,
                   size_t size,
                   uint32_t *out_width,
                   uint32_t *out_height);
 int qwimage_psd_probe(const void *data, size_t size);
-int qwimage_psd_decode_page(const void *data, size_t size, QwBasePageImage *out_page);
+int qwimage_psd_decode_page(const void *data, size_t size, QwPageImage *out_page);
 int qwimage_hdr_probe(const void *data, size_t size);
-int qwimage_hdr_decode_page(const void *data, size_t size, QwBasePageImage *out_page);
+int qwimage_hdr_decode_page(const void *data, size_t size, QwPageImage *out_page);
 
 static inline int qwimage_dimensions_within_limits(uint32_t width,
                                                     uint32_t height)
@@ -221,17 +221,17 @@ static inline int qwimage_dimensions_within_limits(uint32_t width,
 
 int qwimage_decode_page(const void *data,
                          size_t size,
-                         QwBasePageImage *out_page);
-void qwimage_release_page(QwBasePageImage *page);
+                         QwPageImage *out_page);
+void qwimage_release_page(QwPageImage *page);
 
 /* Shared lifecycle for writers that consume exactly one page image.  The
  * provider-owned page is released after every acquire, including failed
  * acquires; encoded page payloads can optionally be decoded into a temporary
  * RGB/gray image before the format-specific writer runs. */
 typedef struct QwImageWriterPage {
-    QwBasePageImage page;
-    QwBasePageImage decoded;
-    const QwBasePageImage *source;
+    QwPageImage page;
+    QwPageImage decoded;
+    const QwPageImage *source;
     int acquired;
     int decoded_owned;
 } QwImageWriterPage;
@@ -242,8 +242,8 @@ static inline int qwimage_writer_acquire(const QwPageDocument *document,
 {
     int rc;
     if (!document || !state) return QW_STATUS_ERR_INVALID_ARGUMENT;
-    state->page = (QwBasePageImage){0};
-    state->decoded = (QwBasePageImage){0};
+    state->page = (QwPageImage){0};
+    state->decoded = (QwPageImage){0};
     state->source = &state->page;
     state->acquired = 0;
     state->decoded_owned = 0;
@@ -305,82 +305,82 @@ int qwimage_png_write_page_stream_payload(const QwPageDocument *document,
                                     size_t *out_size,
                                     size_t *out_pages);
 int qwimage_qoi_probe(const void *data, size_t size);
-int qwimage_qoi_decode_page(const void *data, size_t size, QwBasePageImage *out_page);
-int qwimage_qoi_encode_page(const QwBasePageImage *page,
+int qwimage_qoi_decode_page(const void *data, size_t size, QwPageImage *out_page);
+int qwimage_qoi_encode_page(const QwPageImage *page,
                        uint8_t **out_data,
                        size_t *out_size);
 int qwimage_wbmp_probe(const void *data, size_t size);
-int qwimage_wbmp_decode_page(const void *data, size_t size, QwBasePageImage *out_page);
-int qwimage_wbmp_encode_page(const QwBasePageImage *page,
+int qwimage_wbmp_decode_page(const void *data, size_t size, QwPageImage *out_page);
+int qwimage_wbmp_encode_page(const QwPageImage *page,
                         uint8_t **out_data,
                         size_t *out_size);
 int qwimage_pnm_probe(const void *data, size_t size);
 int qwimage_pam_probe(const void *data, size_t size);
-int qwimage_pnm_decode_page(const void *data, size_t size, QwBasePageImage *out_page);
-int qwimage_pnm_encode_page(const QwBasePageImage *page, int pam,
+int qwimage_pnm_decode_page(const void *data, size_t size, QwPageImage *out_page);
+int qwimage_pnm_encode_page(const QwPageImage *page, int pam,
                        uint8_t **out_data, size_t *out_size);
 int qwimage_xbm_probe(const void *data, size_t size);
-int qwimage_xbm_decode_page(const void *data, size_t size, QwBasePageImage *out_page);
-int qwimage_xbm_encode_page(const QwBasePageImage *page,
+int qwimage_xbm_decode_page(const void *data, size_t size, QwPageImage *out_page);
+int qwimage_xbm_encode_page(const QwPageImage *page,
                        uint8_t **out_data, size_t *out_size);
 int qwimage_pcx_probe(const void *data, size_t size);
-int qwimage_pcx_decode_page(const void *data, size_t size, QwBasePageImage *out_page);
-int qwimage_pcx_encode_page(const QwBasePageImage *page,
+int qwimage_pcx_decode_page(const void *data, size_t size, QwPageImage *out_page);
+int qwimage_pcx_encode_page(const QwPageImage *page,
                        uint8_t **out_data, size_t *out_size);
-int qwimage_tga_encode_page(const QwBasePageImage *page,
+int qwimage_tga_encode_page(const QwPageImage *page,
                        uint8_t **out_data, size_t *out_size);
 int qwimage_pfm_probe(const void *data, size_t size);
-int qwimage_pfm_decode_page(const void *data, size_t size, QwBasePageImage *out_page);
+int qwimage_pfm_decode_page(const void *data, size_t size, QwPageImage *out_page);
 int qwimage_icns_probe(const void *data, size_t size);
 int qwimage_icns_page_count(const void *data, size_t size, size_t *out_count);
 int qwimage_icns_decode_page(const void *data, size_t size, size_t page_index,
-                        QwBasePageImage *out_page);
+                        QwPageImage *out_page);
 int qwimage_dds_probe(const void *data, size_t size);
-int qwimage_dds_decode_page(const void *data, size_t size, QwBasePageImage *out_page);
+int qwimage_dds_decode_page(const void *data, size_t size, QwPageImage *out_page);
 int qwimage_xpm_probe(const void *data, size_t size);
-int qwimage_xpm_decode_page(const void *data, size_t size, QwBasePageImage *out_page);
+int qwimage_xpm_decode_page(const void *data, size_t size, QwPageImage *out_page);
 int qwimage_sgi_probe(const void *data, size_t size);
-int qwimage_sgi_decode_page(const void *data, size_t size, QwBasePageImage *out_page);
+int qwimage_sgi_decode_page(const void *data, size_t size, QwPageImage *out_page);
 int qwimage_ras_probe(const void *data, size_t size);
-int qwimage_ras_decode_page(const void *data, size_t size, QwBasePageImage *out_page);
+int qwimage_ras_decode_page(const void *data, size_t size, QwPageImage *out_page);
 int qwimage_dcm_probe(const void *data, size_t size);
-int qwimage_dcm_decode_page(const void *data, size_t size, QwBasePageImage *out_page);
+int qwimage_dcm_decode_page(const void *data, size_t size, QwPageImage *out_page);
 int qwimage_dcm_frame_count(const uint8_t *data, size_t size, size_t *out_count);
 int qwimage_dcm_decode_frame(const void *data, size_t size, size_t index,
-                             QwBasePageImage *out_page);
+                             QwPageImage *out_page);
 
 int qwimage_psb_probe(const void *data, size_t size);
-int qwimage_psb_decode_page(const void *data, size_t size, QwBasePageImage *out_page);
+int qwimage_psb_decode_page(const void *data, size_t size, QwPageImage *out_page);
 int qwimage_miff_probe(const void *data, size_t size);
-int qwimage_miff_decode_page(const void *data, size_t size, QwBasePageImage *out_page);
+int qwimage_miff_decode_page(const void *data, size_t size, QwPageImage *out_page);
 int qwimage_mng_probe(const void *data, size_t size);
 int qwimage_jng_probe(const void *data, size_t size);
 int qwimage_fl32_probe(const void *data, size_t size);
 int qwimage_fl32_decode_page(const void *data, size_t size,
-                             QwBasePageImage *out_page);
+                             QwPageImage *out_page);
 
 int qwimage_pict_probe(const void *data, size_t size);
 int qwimage_pict_decode_page(const void *data, size_t size,
-                             QwBasePageImage *out_page);
+                             QwPageImage *out_page);
 
 int qwimage_art_probe(const void *data, size_t size);
 int qwimage_art_decode_page(const void *data, size_t size,
-                            QwBasePageImage *out_page);
+                            QwPageImage *out_page);
 
 int qwimage_sf3_probe(const void *data, size_t size);
 int qwimage_sf3_decode_page(const void *data, size_t size,
-                            QwBasePageImage *out_page);
+                            QwPageImage *out_page);
 
 int qwimage_vips_probe(const void *data, size_t size);
 int qwimage_vips_decode_page(const void *data, size_t size,
-                             QwBasePageImage *out_page);
+                             QwPageImage *out_page);
 
 int qwimage_pdb_probe(const void *data, size_t size);
 int qwimage_pdb_decode_page(const void *data, size_t size,
-                            QwBasePageImage *out_page);
+                            QwPageImage *out_page);
 int qwimage_psd_layer_count(const void *data, size_t size);
 int qwimage_psd_decode_layer(const void *data, size_t size, size_t index,
-                             QwBasePageImage *out_page);
+                             QwPageImage *out_page);
 int qwimage_psd_decode_channel(const void *data, size_t size, size_t offset,
                                size_t length, uint32_t width, uint32_t height,
                                uint8_t *out);
@@ -392,41 +392,41 @@ int qwimage_psd_layer_bounds(const void *data, size_t size, size_t index,
                              int32_t *right, uint16_t *channels);
 int qwimage_cineon_probe(const void *data, size_t size);
 int qwimage_cineon_decode_page(const void *data, size_t size,
-                               QwBasePageImage *out_page);
+                               QwPageImage *out_page);
 int qwimage_ipl_probe(const void *data, size_t size);
 int qwimage_ipl_decode_page(const void *data, size_t size,
-                            QwBasePageImage *out_page);
+                            QwPageImage *out_page);
 int qwimage_pgx_probe(const void *data, size_t size);
 int qwimage_pgx_decode_page(const void *data, size_t size,
-                            QwBasePageImage *out_page);
+                            QwPageImage *out_page);
 
 int qwimage_xv_probe(const void *data, size_t size);
 int qwimage_xv_decode_page(const void *data, size_t size,
-                           QwBasePageImage *out_page);
+                           QwPageImage *out_page);
 
 int qwimage_wpg_probe(const void *data, size_t size);
 int qwimage_wpg_decode_page(const void *data, size_t size,
-                            QwBasePageImage *out_page);
+                            QwPageImage *out_page);
 
 int qwimage_aai_probe(const void *data, size_t size);
 int qwimage_aai_decode_page(const void *data, size_t size,
-                            QwBasePageImage *out_page);
+                            QwPageImage *out_page);
 
 int qwimage_apng_probe(const void *data, size_t size);
 int qwimage_apng_frame_count(const uint8_t *data, size_t size,
                              size_t *out_count);
 int qwimage_apng_decode_frame(const void *data, size_t size, size_t index,
-                              QwBasePageImage *out_page);
+                              QwPageImage *out_page);
 
 int qwimage_dcx_probe(const void *data, size_t size);
 int qwimage_dcx_page_count(const uint8_t *data, size_t size,
                            size_t *out_count);
 int qwimage_dcx_decode_page(const void *data, size_t size, size_t page_index,
-                            QwBasePageImage *out_page);
+                            QwPageImage *out_page);
 
 int qwimage_farbfeld_probe(const void *data, size_t size);
 int qwimage_farbfeld_decode_page(const void *data, size_t size,
-                                 QwBasePageImage *out_page);
+                                 QwPageImage *out_page);
 
 int qwimage_fits_probe(const void *data, size_t size);
 int qwimage_cals_probe(const void *data, size_t size);
@@ -434,7 +434,7 @@ int qwimage_vicar_probe(const void *data, size_t size);
 int qwimage_dpx_probe(const void *data, size_t size);
 int qwimage_avs_probe(const void *data, size_t size);
 int qwimage_avs_decode_page(const void *data, size_t size,
-                            QwBasePageImage *out_page);
+                            QwPageImage *out_page);
 int qwimage_mtv_probe(const void *data, size_t size);
 int qwimage_dib_probe(const void *data, size_t size);
 int qwimage_palm_probe(const void *data, size_t size);
@@ -445,33 +445,33 @@ int qwimage_otb_probe(const void *data, size_t size);
 int qwimage_mat_probe(const void *data, size_t size);
 int qwimage_txt_probe(const void *data, size_t size);
 int qwimage_txt_decode_page(const void *data, size_t size,
-                            QwBasePageImage *out_page);
+                            QwPageImage *out_page);
 int qwimage_sixel_decode_page(const void *data, size_t size,
-                              QwBasePageImage *out_page);
+                              QwPageImage *out_page);
 int qwimage_viff_decode_page(const void *data, size_t size,
-                             QwBasePageImage *out_page);
+                             QwPageImage *out_page);
 int qwimage_otb_decode_page(const void *data, size_t size,
-                            QwBasePageImage *out_page);
+                            QwPageImage *out_page);
 int qwimage_mat_decode_page(const void *data, size_t size,
-                            QwBasePageImage *out_page);
+                            QwPageImage *out_page);
 int qwimage_xwd_decode_page(const void *data, size_t size,
-                            QwBasePageImage *out_page);
+                            QwPageImage *out_page);
 int qwimage_palm_decode_page(const void *data, size_t size,
-                             QwBasePageImage *out_page);
+                             QwPageImage *out_page);
 int qwimage_dib_decode_page(const void *data, size_t size,
-                            QwBasePageImage *out_page);
+                            QwPageImage *out_page);
 int qwimage_mtv_decode_page(const void *data, size_t size,
-                            QwBasePageImage *out_page);
+                            QwPageImage *out_page);
 int qwimage_dpx_decode_page(const void *data, size_t size,
-                            QwBasePageImage *out_page);
+                            QwPageImage *out_page);
 int qwimage_vicar_decode_page(const void *data, size_t size,
-                              QwBasePageImage *out_page);
+                              QwPageImage *out_page);
 int qwimage_cals_decode_page(const void *data, size_t size,
-                             QwBasePageImage *out_page);
+                             QwPageImage *out_page);
 int qwimage_fits_decode_page(const void *data, size_t size,
-                             QwBasePageImage *out_page);
-int qwimage_jng_decode_page(const void *data, size_t size, QwBasePageImage *out_page);
-int qwimage_mng_decode_page(const void *data, size_t size, QwBasePageImage *out_page);
+                             QwPageImage *out_page);
+int qwimage_jng_decode_page(const void *data, size_t size, QwPageImage *out_page);
+int qwimage_mng_decode_page(const void *data, size_t size, QwPageImage *out_page);
 int qwimage_apng_probe(const void *data, size_t size);
 int qwimage_exr_piz_decompress(const uint8_t *source,
                                size_t source_size,
@@ -492,34 +492,34 @@ int qwimage_exr_dwa_decompress(const uint8_t *source,
                                const QwExrDwaChannel *channels,
                                size_t channel_count);
 int qwimage_exr_probe(const void *data, size_t size);
-int qwimage_exr_decode_page(const void *data, size_t size, QwBasePageImage *out_page);
+int qwimage_exr_decode_page(const void *data, size_t size, QwPageImage *out_page);
 int qwimage_jp2_probe(const void *data, size_t size);
 int qwimage_jp2_validate_structure(const void *data, size_t size);
 int qwimage_jp2_decode_internal_gray8(const void *data, size_t size,
-                                      QwBasePageImage *out_page);
+                                      QwPageImage *out_page);
 int qwimage_jp2_decode_internal_gray8_reduced(const void *data, size_t size,
                                               uint8_t resolution_reduction,
-                                              QwBasePageImage *out_page);
-int qwimage_jp2_decode_page(const void *data, size_t size, QwBasePageImage *out_page);
+                                              QwPageImage *out_page);
+int qwimage_jp2_decode_page(const void *data, size_t size, QwPageImage *out_page);
 int qwimage_avif_probe(const void *data, size_t size);
 int qwimage_avif_decode_page(const void *data, size_t size,
-                        QwBasePageImage *out_page);
-int qwimage_avif_encode_page(const QwBasePageImage *page,
+                        QwPageImage *out_page);
+int qwimage_avif_encode_page(const QwPageImage *page,
                         uint8_t **out_data, size_t *out_size);
 int qwimage_jxl_probe(const void *data, size_t size);
 int qwimage_jxl_decode_page(const void *data, size_t size,
-                       QwBasePageImage *out_page);
-int qwimage_jxl_encode_page(const QwBasePageImage *page,
+                       QwPageImage *out_page);
+int qwimage_jxl_encode_page(const QwPageImage *page,
                        uint8_t **out_data, size_t *out_size);
 int qwimage_ico_probe(const void *data, size_t size);
 int qwimage_cur_probe(const void *data, size_t size);
 int qwimage_icon_page_count(const void *data, size_t size, int kind,
                        size_t *out_count);
 int qwimage_icon_decode_page(const void *data, size_t size, int kind,
-                        size_t page_index, QwBasePageImage *out_page);
+                        size_t page_index, QwPageImage *out_page);
 int qwimage_icon_decode_best(const void *data, size_t size, int kind,
-                        QwBasePageImage *out_page);
-int qwimage_icon_encode_page(const QwBasePageImage *page, int kind,
+                        QwPageImage *out_page);
+int qwimage_icon_encode_page(const QwPageImage *page, int kind,
                         uint8_t **out_data, size_t *out_size);
 int qwimage_name_is_supported(const char *name);
 int qwimage_webp_animation_create(const void *data, size_t size,
@@ -530,7 +530,7 @@ int qwimage_webp_animation_create_borrowed(const void *data, size_t size,
                                      QwWebPAnimation **out_animation,
                                      size_t *out_frame_count);
 int qwimage_webp_animation_read(QwWebPAnimation *animation, size_t index,
-                           QwBasePageImage *out_page);
+                           QwPageImage *out_page);
 int qwimage_webp_animation_frame_duration(const QwWebPAnimation *animation,
                                      size_t index,
                                      uint32_t *out_duration_ms);

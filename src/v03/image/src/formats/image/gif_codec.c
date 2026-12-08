@@ -307,7 +307,7 @@ static int gif_decode_first_image(const uint8_t *bytes,
                                   uint8_t transparent_index,
                                   uint32_t screen_width,
                                   uint32_t screen_height,
-                                  QwBasePageImage *out_page)
+                                  QwPageImage *out_page)
 {
     uint16_t left;
     uint16_t top;
@@ -467,7 +467,7 @@ static int gif_skip_image_block(const uint8_t *bytes, size_t size,
 }
 
 int qwimage_gif_decode_frame(const void *data, size_t size,
-                             size_t frame_index, QwBasePageImage *out_page)
+                             size_t frame_index, QwPageImage *out_page)
 {
     const uint8_t *bytes = (const uint8_t *)data;
     const uint8_t *global_palette = NULL;
@@ -544,7 +544,7 @@ int qwimage_gif_decode_frame(const void *data, size_t size,
 }
 
 int qwimage_gif_decode_page(const void *data, size_t size,
-                            QwBasePageImage *out_page)
+                            QwPageImage *out_page)
 {
     return qwimage_gif_decode_frame(data, size, 0u, out_page);
 }

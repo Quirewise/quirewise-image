@@ -2,7 +2,7 @@
 #include "../../core/byte_utils.h"
 
 #include "quirewise/base/compression.h"
-#include "quirewise/base/status.h"
+#include "quirewise/types/status.h"
 
 #include <float.h>
 #include <math.h>
@@ -620,7 +620,7 @@ static int exr_decompress_block(const uint8_t *source, size_t source_size,
     return exr_deinterleave(destination, destination_size);
 }
 
-int qwimage_exr_decode_page(const void *data, size_t size, QwBasePageImage *out_page)
+int qwimage_exr_decode_page(const void *data, size_t size, QwPageImage *out_page)
 {
     const uint8_t *bytes = (const uint8_t *)data;
     QwExrInfo info;

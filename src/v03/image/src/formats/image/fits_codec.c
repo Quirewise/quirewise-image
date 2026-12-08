@@ -8,7 +8,7 @@
 #include <stdio.h>
 #include "../../core/byte_utils.h"
 
-#include "quirewise/base/status.h"
+#include "quirewise/types/status.h"
 
 #include <math.h>
 #include <stdint.h>
@@ -134,7 +134,7 @@ static double fits_scale(const QwFitsInfo *info)
 }
 
 int qwimage_fits_decode_page(const void *data, size_t size,
-                             QwBasePageImage *out_page)
+                             QwPageImage *out_page)
 {
     const uint8_t *bytes = (const uint8_t *)data;
     QwFitsInfo info;

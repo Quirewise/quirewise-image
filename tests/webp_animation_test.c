@@ -540,7 +540,7 @@ static int test_animation(void)
         return 0;
     }
     for (size_t i = 0u; i < frame_count; ++i) {
-        QwBasePageImage page = {0};
+        QwPageImage page = {0};
         uint32_t duration_ms = 0u;
         rc = qwimage_webp_animation_frame_duration(animation, i, &duration_ms);
         if (rc != QW_STATUS_OK || duration_ms != 100u) {
@@ -579,7 +579,7 @@ static int test_animation(void)
         return 0;
     }
     {
-        QwBasePageImage repeated = {0};
+        QwPageImage repeated = {0};
         rc = qwimage_webp_animation_read(animation, 0u, &repeated);
         if (rc != QW_STATUS_OK || checksum(repeated.data, repeated.size) !=
                                   expected_rgb_checksums[0]) {
@@ -641,7 +641,7 @@ static int test_lossy_vp8_animation(void)
     bytes = NULL;
 
     for (size_t i = 0u; i < frame_count; ++i) {
-        QwBasePageImage page = {0};
+        QwPageImage page = {0};
         uint32_t duration = 0u;
         rc = qwimage_webp_animation_frame_duration(animation, i, &duration);
         if (rc != QW_STATUS_OK || duration != expected_durations[i]) {
@@ -664,7 +664,7 @@ static int test_lossy_vp8_animation(void)
         qwimage_release_page(&page);
     }
     {
-        QwBasePageImage repeated = {0};
+        QwPageImage repeated = {0};
         rc = qwimage_webp_animation_read(animation, 0u, &repeated);
         if (rc != QW_STATUS_OK || checksum(repeated.data, repeated.size) !=
                                   expected_rgb_checksums[0]) {

@@ -5,7 +5,7 @@
 #include "image_internal.h"
 #include "../../core/byte_utils.h"
 
-#include "quirewise/base/status.h"
+#include "quirewise/types/status.h"
 
 #include <stdint.h>
 #include <stdlib.h>
@@ -35,7 +35,7 @@ static uint16_t dpx_read_u16(const uint8_t *bytes, int big_endian)
 }
 
 int qwimage_dpx_decode_page(const void *data, size_t size,
-                            QwBasePageImage *out_page)
+                            QwPageImage *out_page)
 {
     const uint8_t *bytes = (const uint8_t *)data;
     int big_endian;

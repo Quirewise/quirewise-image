@@ -60,7 +60,7 @@ int qwimage_reader_page_png(const void *data, size_t size, size_t index,
                             uint8_t **out, size_t *out_size,
                             uint32_t *out_width, uint32_t *out_height)
 {
-    QwBasePageImage page;
+    QwPageImage page;
     uint8_t *png;
     size_t bound;
     size_t png_size = 0u;

@@ -5,7 +5,7 @@
 #include "image_internal.h"
 
 #include "quirewise/ccitt/ccitt.h"
-#include "quirewise/base/status.h"
+#include "quirewise/types/status.h"
 
 #include <stdint.h>
 #include <stdlib.h>
@@ -55,7 +55,7 @@ static int cals_unsigned(const char **text, uint32_t *out)
 }
 
 int qwimage_cals_decode_page(const void *data, size_t size,
-                             QwBasePageImage *out_page)
+                             QwPageImage *out_page)
 {
     const uint8_t *bytes = (const uint8_t *)data;
     const char *field;

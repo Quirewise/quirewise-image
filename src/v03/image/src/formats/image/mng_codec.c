@@ -1,7 +1,7 @@
 #include "image_internal.h"
 #include "../../core/byte_utils.h"
 
-#include "quirewise/base/status.h"
+#include "quirewise/types/status.h"
 
 #include <stdint.h>
 #include <stdlib.h>
@@ -113,11 +113,11 @@ int qwimage_mng_probe(const void *data, size_t size)
     return mng_read_info(data, size, &info);
 }
 
-int qwimage_mng_decode_page(const void *data, size_t size, QwBasePageImage *out_page)
+int qwimage_mng_decode_page(const void *data, size_t size, QwPageImage *out_page)
 {
     const uint8_t *bytes = (const uint8_t *)data;
     QwMngInfo info;
-    QwBasePageImage decoded = {0};
+    QwPageImage decoded = {0};
     uint8_t *png = NULL;
     uint8_t *pixels = NULL;
     size_t png_size;

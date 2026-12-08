@@ -93,7 +93,7 @@ static int pgx_parse_header(const uint8_t *bytes, size_t size,
 }
 
 int qwimage_pgx_decode_page(const void *data, size_t size,
-                            QwBasePageImage *out_page)
+                            QwPageImage *out_page)
 {
     const uint8_t *bytes = (const uint8_t *)data;
     size_t offset;

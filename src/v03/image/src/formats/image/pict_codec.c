@@ -61,7 +61,7 @@ static int pict_packbits(const uint8_t *source, size_t source_size,
 }
 
 int qwimage_pict_decode_page(const void *data, size_t size,
-                             QwBasePageImage *out_page)
+                             QwPageImage *out_page)
 {
     const uint8_t *bytes = (const uint8_t *)data;
     size_t position;

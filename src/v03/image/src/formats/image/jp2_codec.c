@@ -8,7 +8,7 @@
 
 /* Fills the base page view from a decoded image. Ownership of the pixel buffer
  * transfers to the caller (the base page contract frees it with free()). */
-static int qwimage_jp2_fill_page(QwJp2Image *image, QwBasePageImage *out_page)
+static int qwimage_jp2_fill_page(QwJp2Image *image, QwPageImage *out_page)
 {
     memset(out_page, 0, sizeof(*out_page));
     if (image->pixels == NULL || image->width == 0u || image->height == 0u) {
@@ -32,7 +32,7 @@ int qwimage_jp2_probe(const void *data, size_t size)
 }
 
 int qwimage_jp2_decode_page(const void *data, size_t size,
-                            QwBasePageImage *out_page)
+                            QwPageImage *out_page)
 {
     QwJp2Image image;
     if (out_page == NULL) return QW_STATUS_ERR_INVALID_ARGUMENT;
@@ -50,7 +50,7 @@ int qwimage_jp2_validate_structure(const void *data, size_t size)
 }
 
 int qwimage_jp2_decode_internal_gray8(const void *data, size_t size,
-                                      QwBasePageImage *out_page)
+                                      QwPageImage *out_page)
 {
     QwJp2Image image;
     if (out_page == NULL) return QW_STATUS_ERR_INVALID_ARGUMENT;
@@ -64,7 +64,7 @@ int qwimage_jp2_decode_internal_gray8(const void *data, size_t size,
 
 int qwimage_jp2_decode_internal_gray8_reduced(const void *data, size_t size,
                                               uint8_t resolution_reduction,
-                                              QwBasePageImage *out_page)
+                                              QwPageImage *out_page)
 {
     QwJp2Image image;
     if (out_page == NULL) return QW_STATUS_ERR_INVALID_ARGUMENT;

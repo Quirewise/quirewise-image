@@ -30,7 +30,7 @@ static float fl32_read_float(const uint8_t *bytes)
 }
 
 int qwimage_fl32_decode_page(const void *data, size_t size,
-                             QwBasePageImage *out_page)
+                             QwPageImage *out_page)
 {
     const uint8_t *bytes = (const uint8_t *)data;
     uint32_t height;

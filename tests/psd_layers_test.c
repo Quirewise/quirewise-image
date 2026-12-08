@@ -3,14 +3,14 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "quirewise/base/page_contract.h"
+#include "quirewise/types/page.h"
 
 int qwimage_psd_layer_count(const void *data, size_t size);
 int qwimage_psd_layer_bounds(const void *data, size_t size, size_t index,
                              int32_t *top, int32_t *left, int32_t *bottom,
                              int32_t *right, uint16_t *channels);
 int qwimage_psd_decode_layer(const void *data, size_t size, size_t index,
-                             QwBasePageImage *out_page);
+                             QwPageImage *out_page);
 
 #ifndef QUIREWISE_PSD_LAYERED
 #define QUIREWISE_PSD_LAYERED "psd-layered.psd"
@@ -24,7 +24,7 @@ int main(void)
     int count;
     int32_t top = 0, left = 0, bottom = 0, right = 0;
     uint16_t channels = 0u;
-    QwBasePageImage page;
+    QwPageImage page;
     const uint8_t *rgb;
 
     file = fopen(QUIREWISE_PSD_LAYERED, "rb");

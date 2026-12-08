@@ -1,7 +1,7 @@
 #include "image_internal.h"
 #include "../../core/byte_utils.h"
 
-#include "quirewise/base/status.h"
+#include "quirewise/types/status.h"
 
 #include <limits.h>
 #include <stdint.h>
@@ -399,7 +399,7 @@ static void xbm_history_push(XbmToken *history,
 static int xbm_parse_array(XbmScanner *scanner,
                            const XbmDimensions *dimensions,
                            unsigned unit_bits,
-                           QwBasePageImage *out_page)
+                           QwPageImage *out_page)
 {
     XbmToken token = xbm_next_token(scanner);
     size_t row_units;
@@ -514,7 +514,7 @@ static int xbm_parse_array(XbmScanner *scanner,
     return QW_STATUS_OK;
 }
 
-static int xbm_parse(const void *data, size_t size, QwBasePageImage *out_page)
+static int xbm_parse(const void *data, size_t size, QwPageImage *out_page)
 {
     XbmDimensions dimensions;
     XbmScanner scanner;
@@ -556,7 +556,7 @@ int qwimage_xbm_probe(const void *data, size_t size)
     return xbm_parse(data, size, NULL) == QW_STATUS_OK;
 }
 
-int qwimage_xbm_decode_page(const void *data, size_t size, QwBasePageImage *out_page)
+int qwimage_xbm_decode_page(const void *data, size_t size, QwPageImage *out_page)
 {
     if (!out_page) {
         return QW_STATUS_ERR_INVALID_ARGUMENT;

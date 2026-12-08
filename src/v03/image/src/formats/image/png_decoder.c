@@ -608,7 +608,7 @@ static int png_decode_scanlines(const QwPngInfo *info,
 
 int qwimage_png_decode_page(const void *data,
                        size_t size,
-                       QwBasePageImage *out_page)
+                       QwPageImage *out_page)
 {
     const uint8_t *bytes = (const uint8_t *)data;
     QwPngInfo info;

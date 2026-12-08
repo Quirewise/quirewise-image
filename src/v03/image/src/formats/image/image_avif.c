@@ -197,7 +197,7 @@ int qwimage_avif_decode_yuv8(const void *data, size_t size, uint8_t **out,
 }
 
 int qwimage_avif_decode_page(const void *data, size_t size,
-                             QwBasePageImage *out_page)
+                             QwPageImage *out_page)
 {
     QwHeifImageInfo info;
     QwAv1Image image;

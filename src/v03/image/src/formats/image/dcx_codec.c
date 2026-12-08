@@ -78,7 +78,7 @@ int qwimage_dcx_page_count(const uint8_t *data, size_t size, size_t *out_count)
 }
 
 int qwimage_dcx_decode_page(const void *data, size_t size, size_t page_index,
-                            QwBasePageImage *out_page)
+                            QwPageImage *out_page)
 {
     const uint8_t *bytes = (const uint8_t *)data;
     size_t start = 0u;

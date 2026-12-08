@@ -1,7 +1,7 @@
 #include "image_internal.h"
 #include "../../core/byte_utils.h"
 
-#include "quirewise/base/status.h"
+#include "quirewise/types/status.h"
 
 #include <limits.h>
 #include <stdint.h>
@@ -92,7 +92,7 @@ int qwimage_wbmp_probe(const void *data, size_t size)
                              &row_bytes, &payload_size);
 }
 
-int qwimage_wbmp_decode_page(const void *data, size_t size, QwBasePageImage *out_page)
+int qwimage_wbmp_decode_page(const void *data, size_t size, QwPageImage *out_page)
 {
     const uint8_t *bytes = (const uint8_t *)data;
     uint8_t *rgb = NULL;
@@ -188,7 +188,7 @@ static int wbmp_write_mbi(uint8_t *data,
     return 1;
 }
 
-static uint8_t wbmp_source_is_white(const QwBasePageImage *page,
+static uint8_t wbmp_source_is_white(const QwPageImage *page,
                                    size_t pixel_index)
 {
     if (page->kind == QW_PAGE_IMAGE_GRAY8) {
@@ -203,7 +203,7 @@ static uint8_t wbmp_source_is_white(const QwBasePageImage *page,
     }
 }
 
-int qwimage_wbmp_encode_page(const QwBasePageImage *page,
+int qwimage_wbmp_encode_page(const QwPageImage *page,
                         uint8_t **out_data,
                         size_t *out_size)
 {

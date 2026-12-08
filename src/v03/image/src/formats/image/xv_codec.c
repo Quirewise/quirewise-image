@@ -20,7 +20,7 @@ static uint32_t xv_read_u32_be(const uint8_t *bytes)
 }
 
 int qwimage_xv_decode_page(const void *data, size_t size,
-                           QwBasePageImage *out_page)
+                           QwPageImage *out_page)
 {
     const uint8_t *bytes = (const uint8_t *)data;
     uint32_t width;

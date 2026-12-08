@@ -416,7 +416,7 @@ int qwimage_bmp_probe(const void *data, size_t size)
 
 int qwimage_bmp_decode_page(const void *data,
                        size_t size,
-                       QwBasePageImage *out_page)
+                       QwPageImage *out_page)
 {
     QwBmpInfo info;
     uint8_t *pixels = NULL;

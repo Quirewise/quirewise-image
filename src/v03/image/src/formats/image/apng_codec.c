@@ -99,7 +99,7 @@ static void apng_put_chunk(uint8_t *buffer, size_t *position,
 }
 
 int qwimage_apng_decode_frame(const void *data, size_t size, size_t index,
-                              QwBasePageImage *out_page)
+                              QwPageImage *out_page)
 {
     const uint8_t *bytes = (const uint8_t *)data;
     size_t position = 8u;

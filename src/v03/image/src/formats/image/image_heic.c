@@ -9,7 +9,7 @@
 #include "hevc_decode.h"
 #include "hevc_recon.h"
 
-static int heic_unsupported(QwBasePageImage *page)
+static int heic_unsupported(QwPageImage *page)
 {
     if (page) memset(page, 0, sizeof(*page));
     return QW_STATUS_ERR_UNSUPPORTED;
@@ -256,7 +256,7 @@ int qwimage_heic_probe(const void *data, size_t size)
     return qwimage_heif_extract(data, size, qwimage_heif_fourcc("hvc1"), &info) != 0;
 }
 
-int qwimage_heic_decode_page(const void *data, size_t size, QwBasePageImage *out_page)
+int qwimage_heic_decode_page(const void *data, size_t size, QwPageImage *out_page)
 {
     QwHeifImageInfo info;
     QwHevcSps sps;

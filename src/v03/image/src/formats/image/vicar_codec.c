@@ -6,7 +6,7 @@
 #include "image_internal.h"
 #include "../../core/byte_utils.h"
 
-#include "quirewise/base/status.h"
+#include "quirewise/types/status.h"
 
 #include <stdint.h>
 #include <stdlib.h>
@@ -113,7 +113,7 @@ static double vicar_read_sample(const uint8_t *sample, int bytes,
 }
 
 int qwimage_vicar_decode_page(const void *data, size_t size,
-                              QwBasePageImage *out_page)
+                              QwPageImage *out_page)
 {
     const uint8_t *bytes = (const uint8_t *)data;
     char label[VICAR_MAX_LABEL];

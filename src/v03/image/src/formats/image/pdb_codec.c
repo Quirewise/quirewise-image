@@ -1,7 +1,7 @@
 #include "quirewise/image/internal/image.h"
 
 #include "image_internal.h"
-#include "quirewise/base/format.h"
+#include "quirewise/types/format.h"
 
 #include <stdint.h>
 #include <stdlib.h>
@@ -44,7 +44,7 @@ int qwimage_pdb_probe(const void *data, size_t size)
 }
 
 int qwimage_pdb_decode_page(const void *data, size_t size,
-                            QwBasePageImage *out_page)
+                            QwPageImage *out_page)
 {
     const uint8_t *bytes = (const uint8_t *)data;
     uint32_t record_offset;

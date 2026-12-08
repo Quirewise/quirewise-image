@@ -1,7 +1,7 @@
 #include "image_internal.h"
 #include "../../core/byte_utils.h"
 
-#include "quirewise/base/status.h"
+#include "quirewise/types/status.h"
 
 #include <stdint.h>
 #include <stdlib.h>
@@ -163,7 +163,7 @@ static const uint8_t *sgi_get_row(const uint8_t *bytes,
     }
 }
 
-int qwimage_sgi_decode_page(const void *data, size_t size, QwBasePageImage *out_page)
+int qwimage_sgi_decode_page(const void *data, size_t size, QwPageImage *out_page)
 {
     const uint8_t *bytes = (const uint8_t *)data;
     QwSgiHeader header;

@@ -1,7 +1,7 @@
 #include "image_internal.h"
 #include "../../core/byte_utils.h"
 
-#include "quirewise/base/status.h"
+#include "quirewise/types/status.h"
 
 #include <stdint.h>
 #include <stdlib.h>
@@ -207,7 +207,7 @@ static uint8_t dds_mask_component(uint32_t value, uint32_t mask)
                      maximum);
 }
 
-int qwimage_dds_decode_page(const void *data, size_t size, QwBasePageImage *out_page)
+int qwimage_dds_decode_page(const void *data, size_t size, QwPageImage *out_page)
 {
     const uint8_t *bytes = (const uint8_t *)data;
     QwDdsHeader header;

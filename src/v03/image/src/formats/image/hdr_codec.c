@@ -361,7 +361,7 @@ int qwimage_hdr_probe(const void *data, size_t size)
 
 int qwimage_hdr_decode_page(const void *data,
                        size_t size,
-                       QwBasePageImage *out_page)
+                       QwPageImage *out_page)
 {
     QwHdrInfo info;
     uint8_t *pixels;

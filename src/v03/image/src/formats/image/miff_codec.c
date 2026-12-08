@@ -2,7 +2,7 @@
 
 #include "quirewise/base/compression.h"
 #include "quirewise/bzip2/bzip2.h"
-#include "quirewise/base/status.h"
+#include "quirewise/types/status.h"
 
 #include <math.h>
 #include <stdint.h>
@@ -462,7 +462,7 @@ static int miff_read_samples(const uint8_t *bytes,
     }
 }
 
-int qwimage_miff_decode_page(const void *data, size_t size, QwBasePageImage *out_page)
+int qwimage_miff_decode_page(const void *data, size_t size, QwPageImage *out_page)
 {
     const uint8_t *bytes = (const uint8_t *)data;
     QwMiffHeader header;

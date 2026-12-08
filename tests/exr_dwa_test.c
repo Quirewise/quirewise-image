@@ -3,10 +3,10 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "quirewise/base/page_contract.h"
+#include "quirewise/types/page.h"
 
 int qwimage_exr_decode_page(const void *data, size_t size,
-                            QwBasePageImage *out_page);
+                            QwPageImage *out_page);
 
 #ifndef QUIREWISE_EXR_DWA_DIR
 #define QUIREWISE_EXR_DWA_DIR "."
@@ -59,7 +59,7 @@ static int check_case(const QwDwaCase *test)
     char path[1024];
     size_t size = 0u;
     uint8_t *data;
-    QwBasePageImage page;
+    QwPageImage page;
     uint8_t *reference;
     size_t reference_size = 0u;
     int failures = 0;
@@ -123,7 +123,7 @@ static int check_corrupt(void)
     char path[1024];
     size_t size = 0u;
     uint8_t *data;
-    QwBasePageImage page;
+    QwPageImage page;
 
     snprintf(path, sizeof(path), "%s/exr_dwaa_32x16.exr", QUIREWISE_EXR_DWA_DIR);
     data = read_file(path, &size);
@@ -159,7 +159,7 @@ static int check_mutations(void)
         return 1;
     }
     for (run = 0u; run < 64u; ++run) {
-        QwBasePageImage page;
+        QwPageImage page;
         unsigned flips = 1u + (run % 4u);
         unsigned index;
         memcpy(work, data, size);

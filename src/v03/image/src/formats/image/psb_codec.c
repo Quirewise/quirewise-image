@@ -4,7 +4,7 @@
 #include "../../core/byte_utils.h"
 
 #include "quirewise/base/compression.h"
-#include "quirewise/base/status.h"
+#include "quirewise/types/status.h"
 
 #include <stdint.h>
 #include <stdlib.h>
@@ -349,7 +349,7 @@ static void ps_indexed_to_rgb(const QwPsImageHeader *header,
 static int ps_decode_page(const void *data,
                           size_t size,
                           uint16_t version,
-                          QwBasePageImage *out_page)
+                          QwPageImage *out_page)
 {
     const uint8_t *bytes = (const uint8_t *)data;
     QwPsImageHeader header;
@@ -990,7 +990,7 @@ int qwimage_psd_decode_channel(const void *data, size_t size, size_t offset,
 /* Composites one layer into an RGB24 image of its bounding box, using the
  * verified channel block decoder for each colour plane. */
 int qwimage_psd_decode_layer(const void *data, size_t size, size_t index,
-                             QwBasePageImage *out_page)
+                             QwPageImage *out_page)
 {
     int32_t top = 0;
     int32_t left = 0;
@@ -1067,12 +1067,12 @@ int qwimage_psd_decode_layer(const void *data, size_t size, size_t index,
     return QW_STATUS_OK;
 }
 
-int qwimage_psd_decode_page(const void *data, size_t size, QwBasePageImage *out_page)
+int qwimage_psd_decode_page(const void *data, size_t size, QwPageImage *out_page)
 {
     return ps_decode_page(data, size, 1u, out_page);
 }
 
-int qwimage_psb_decode_page(const void *data, size_t size, QwBasePageImage *out_page)
+int qwimage_psb_decode_page(const void *data, size_t size, QwPageImage *out_page)
 {
     return ps_decode_page(data, size, 2u, out_page);
 }

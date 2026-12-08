@@ -57,7 +57,7 @@ static int wpg_read_length(const uint8_t *bytes, size_t size,
 }
 
 int qwimage_wpg_decode_page(const void *data, size_t size,
-                            QwBasePageImage *out_page)
+                            QwPageImage *out_page)
 {
     const uint8_t *bytes = (const uint8_t *)data;
     size_t position;

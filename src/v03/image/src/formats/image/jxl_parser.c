@@ -5,7 +5,7 @@
 #include "jxl_histograms.h"
 #include "jxl_modular.h"
 
-#include "quirewise/base/status.h"
+#include "quirewise/types/status.h"
 
 #include "../../core/byte_utils.h"
 
@@ -138,7 +138,7 @@ static const QwJxlU32Dist jxl_toc_dist[4] = {
     QWJXL_U32_BITSOFF(22, 17408), QWJXL_U32_BITSOFF(30, 4211712)
 };
 
-static int jxl_unsupported_page(QwBasePageImage *out_page)
+static int jxl_unsupported_page(QwPageImage *out_page)
 {
     if (out_page) memset(out_page, 0, sizeof(*out_page));
     return QW_STATUS_ERR_UNSUPPORTED;
@@ -146,7 +146,7 @@ static int jxl_unsupported_page(QwBasePageImage *out_page)
 
 /* Decodes a single-group lossless modular frame into RGB24 (or gray). */
 int qwimage_jxl_decode_page(const void *data, size_t size,
-                            QwBasePageImage *out_page)
+                            QwPageImage *out_page)
 {
     QwJxlBitReader br;
     QwJxlSize image_size;

@@ -119,7 +119,7 @@ static void qwimage_jp2_fuzz_run_input(const uint8_t *data,
 #if defined(QW_JP2_FUZZ_PUBLIC_DISPATCH)
     QwImage image = {0};
 #else
-    QwBasePageImage page = {0};
+    QwPageImage page = {0};
 #endif
     int structure_rc;
     int decode_rc;

@@ -1,7 +1,7 @@
 #include "image_internal.h"
 #include "../../core/byte_utils.h"
 
-#include "quirewise/base/status.h"
+#include "quirewise/types/status.h"
 
 #include <limits.h>
 #include <stdint.h>
@@ -58,7 +58,7 @@ static uint8_t qoi_composite_white(uint8_t color, uint8_t alpha)
     return (uint8_t)(value / 255u);
 }
 
-int qwimage_qoi_decode_page(const void *data, size_t size, QwBasePageImage *out_page)
+int qwimage_qoi_decode_page(const void *data, size_t size, QwPageImage *out_page)
 {
     const uint8_t *bytes = (const uint8_t *)data;
     uint8_t index[64][4] = {{0}};
@@ -212,7 +212,7 @@ static int qoi_wrapped_difference(uint8_t current, uint8_t previous)
     return difference;
 }
 
-int qwimage_qoi_encode_page(const QwBasePageImage *page,
+int qwimage_qoi_encode_page(const QwPageImage *page,
                        uint8_t **out_data,
                        size_t *out_size)
 {

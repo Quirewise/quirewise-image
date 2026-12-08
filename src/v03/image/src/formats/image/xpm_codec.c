@@ -1,7 +1,7 @@
 #include "image_internal.h"
 #include "xpm_color_names.h"
 
-#include "quirewise/base/status.h"
+#include "quirewise/types/status.h"
 
 #include <stdint.h>
 #include <stdlib.h>
@@ -441,7 +441,7 @@ static const QwXpmColor *xpm_find_color(const QwXpmColor *colors,
     return NULL;
 }
 
-int qwimage_xpm_decode_page(const void *data, size_t size, QwBasePageImage *out_page)
+int qwimage_xpm_decode_page(const void *data, size_t size, QwPageImage *out_page)
 {
     const uint8_t *bytes = (const uint8_t *)data;
     QwXpmHeader header;

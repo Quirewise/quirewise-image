@@ -1,6 +1,6 @@
 #include "image_internal.h"
 
-#include "quirewise/base/status.h"
+#include "quirewise/types/status.h"
 
 #include <stdint.h>
 #include <string.h>
@@ -57,7 +57,7 @@ int qwimage_icns_page_count(const void *data, size_t size, size_t *out_count)
 int qwimage_icns_decode_page(const void *data,
                         size_t size,
                         size_t page_index,
-                        QwBasePageImage *out_page)
+                        QwPageImage *out_page)
 {
     static const uint8_t png_signature[8] = {
         137u, 80u, 78u, 71u, 13u, 10u, 26u, 10u

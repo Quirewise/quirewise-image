@@ -121,7 +121,7 @@ static int pic_parse_layout(const uint8_t *bytes,
 static int pic_decode_pixels(const uint8_t *bytes,
                              size_t size,
                              const QwPicLayout *layout,
-                             QwBasePageImage *out_page)
+                             QwPageImage *out_page)
 {
     size_t position = layout->data_offset;
     uint8_t *pixels = NULL;
@@ -240,7 +240,7 @@ int qwimage_pic_probe(const void *data, size_t size)
 
 int qwimage_pic_decode_page(const void *data,
                        size_t size,
-                       QwBasePageImage *out_page)
+                       QwPageImage *out_page)
 {
     if (!data || !size || !out_page) return QW_STATUS_ERR_INVALID_ARGUMENT;
     memset(out_page, 0, sizeof(*out_page));
