@@ -28,7 +28,7 @@ static int qwimage_jp2_fill_page(QwJp2Image *image, QwPageImage *out_page)
 
 int qwimage_jp2_probe(const void *data, size_t size)
 {
-    return qwjp2_probe(data, size);
+    return qwjp2_probe(data, size) == QW_STATUS_OK;
 }
 
 int qwimage_jp2_decode_page(const void *data, size_t size,
@@ -38,7 +38,7 @@ int qwimage_jp2_decode_page(const void *data, size_t size,
     if (out_page == NULL) return QW_STATUS_ERR_INVALID_ARGUMENT;
     memset(out_page, 0, sizeof(*out_page));
     {
-        int rc = qwjp2_decode_status(data, size, &image);
+        QwStatus rc = qwjp2_decode(data, size, &image);
         if (rc != QW_STATUS_OK) return rc;
     }
     return qwimage_jp2_fill_page(&image, out_page);
@@ -46,7 +46,7 @@ int qwimage_jp2_decode_page(const void *data, size_t size,
 
 int qwimage_jp2_validate_structure(const void *data, size_t size)
 {
-    return qwjp2_validate_structure(data, size);
+    return qwjp2_validate_structure(data, size) == QW_STATUS_OK;
 }
 
 int qwimage_jp2_decode_internal_gray8(const void *data, size_t size,
@@ -56,7 +56,7 @@ int qwimage_jp2_decode_internal_gray8(const void *data, size_t size,
     if (out_page == NULL) return QW_STATUS_ERR_INVALID_ARGUMENT;
     memset(out_page, 0, sizeof(*out_page));
     {
-        int rc = qwjp2_decode_status(data, size, &image);
+        QwStatus rc = qwjp2_decode(data, size, &image);
         if (rc != QW_STATUS_OK) return rc;
     }
     return qwimage_jp2_fill_page(&image, out_page);
@@ -69,8 +69,10 @@ int qwimage_jp2_decode_internal_gray8_reduced(const void *data, size_t size,
     QwJp2Image image;
     if (out_page == NULL) return QW_STATUS_ERR_INVALID_ARGUMENT;
     memset(out_page, 0, sizeof(*out_page));
-    if (!qwjp2_decode_reduced(data, size, resolution_reduction, &image)) {
-        return QW_STATUS_ERR_UNSUPPORTED;
+    {
+        QwStatus rc = qwjp2_decode_reduced(data, size, resolution_reduction,
+                                           &image);
+        if (rc != QW_STATUS_OK) return rc;
     }
     return qwimage_jp2_fill_page(&image, out_page);
 }

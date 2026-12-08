@@ -399,7 +399,7 @@ static int miff_read_samples(const uint8_t *bytes,
         }
         if (header->compression == MIFF_COMPRESSION_BZIP) {
             ok = qwbzip2_decompress(joined, joined_size, samples,
-                                         expected);
+                                    expected) == QW_STATUS_OK;
             free(joined);
             if (!ok) {
                 free(samples);

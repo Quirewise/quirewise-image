@@ -118,8 +118,8 @@ int qwimage_reader_page_png(const void *data, size_t size, size_t index,
         qwimage_release_page(&page);
         return QWIMAGE_READER_ERR_OUT_OF_MEMORY;
     }
-    if (!qwpng_encode_rgb8(page.data, page.width, page.height, png,
-                                bound, &png_size)) {
+    if (qwpng_encode_rgb8(page.data, page.width, page.height, png,
+                                bound, &png_size) != QW_STATUS_OK) {
         free(png);
         qwimage_release_page(&page);
         return QWIMAGE_READER_ERR_DECODE;
