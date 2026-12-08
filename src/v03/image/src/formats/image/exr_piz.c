@@ -4,7 +4,7 @@
 
 #include "image_internal.h"
 
-#include "quirewise/base/compression.h"
+#include "quirewise/deflate/deflate.h"
 
 #include <stdint.h>
 #include <stdlib.h>

@@ -3,7 +3,7 @@
 #include <math.h>
 #include "../../core/byte_utils.h"
 
-#include "quirewise/base/compression.h"
+#include "quirewise/deflate/deflate.h"
 #include "quirewise/types/status.h"
 
 #include <stdint.h>
@@ -399,7 +399,7 @@ if (!out_page || !ps_read_header(data, size, version, &header)) {
             int inflated = 0;
             for (end = position + 2u; end <= size; ++end) {
                 if (end != size && bytes[end] != 0x78u) continue;
-                if (qwbase_compression_inflate_zlib(bytes + position,
+                if (qwdeflate_inflate_zlib(bytes + position,
                                                     end - position,
                                                     channel_data,
                                                     expected)) {

@@ -22,11 +22,25 @@ if(NOT TARGET Quirewise::Core)
         find_package(QuirewiseCore CONFIG REQUIRED)
     endif()
 endif()
-if(NOT TARGET Quirewise::Base)
-    if(QUIREWISE_BASE_SOURCE_DIR)
-        add_subdirectory("${QUIREWISE_BASE_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/quirewise-base")
+if(NOT TARGET Quirewise::Types)
+    if(QUIREWISE_TYPES_SOURCE_DIR)
+        add_subdirectory("${QUIREWISE_TYPES_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/quirewise-types")
     else()
-        find_package(QuirewiseBase CONFIG REQUIRED)
+        find_package(QuirewiseTypes CONFIG REQUIRED)
+    endif()
+endif()
+if(NOT TARGET Quirewise::Deflate)
+    if(QUIREWISE_DEFLATE_SOURCE_DIR)
+        add_subdirectory("${QUIREWISE_DEFLATE_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/quirewise-deflate")
+    else()
+        find_package(QuirewiseDeflate CONFIG REQUIRED)
+    endif()
+endif()
+if(NOT TARGET Quirewise::Lzma)
+    if(QUIREWISE_LZMA_SOURCE_DIR)
+        add_subdirectory("${QUIREWISE_LZMA_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/quirewise-lzma")
+    else()
+        find_package(QuirewiseLzma CONFIG REQUIRED)
     endif()
 endif()
 # TIFF/CALS Group 3/4 strips are decoded by the standalone CCITT package.
@@ -91,7 +105,7 @@ target_include_directories(quirewise_image
         "${CMAKE_CURRENT_SOURCE_DIR}/src/v03/image/src/formats/image")
 target_link_libraries(quirewise_image
     PUBLIC Quirewise::Core
-    PUBLIC Quirewise::Base
+    PUBLIC Quirewise::Types Quirewise::Deflate Quirewise::Lzma
     PUBLIC Quirewise::Ccitt
     PUBLIC Quirewise::Bzip2
     PUBLIC Quirewise::Png
@@ -132,7 +146,7 @@ if(BUILD_TESTING)
     qw_image_test(quirewise_image_malformed_test tests/image_malformed_test.c)
     qw_image_test(quirewise_image_jp2_profile_matrix_test tests/jp2_profile_matrix_test.c)
     target_compile_definitions(quirewise_image_jp2_profile_matrix_test PRIVATE
-        QUIREWISE_IMAGE_JP2_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../quirewise-base/tests/data/jp2")
+        QUIREWISE_IMAGE_JP2_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../quirewise-jp2/tests/data/jp2")
     qw_image_test(quirewise_image_exr_dwa_test tests/exr_dwa_test.c)
     target_compile_definitions(quirewise_image_exr_dwa_test PRIVATE
         QUIREWISE_EXR_DWA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data/formats")
@@ -156,7 +170,7 @@ if(BUILD_TESTING)
     target_link_libraries(quirewise_image_jp2_coverage_fuzzer PRIVATE Quirewise::Image)
     add_test(NAME quirewise_image_jp2_coverage_fuzzer
         COMMAND quirewise_image_jp2_coverage_fuzzer --runs 16
-                "${CMAKE_CURRENT_SOURCE_DIR}/../quirewise-base/tests/data/jp2/gray53_13x17.jp2")
+                "${CMAKE_CURRENT_SOURCE_DIR}/../quirewise-jp2/tests/data/jp2/gray53_13x17.jp2")
 endif()
 
 

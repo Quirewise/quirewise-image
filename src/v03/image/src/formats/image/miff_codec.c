@@ -1,6 +1,7 @@
 #include "image_internal.h"
 
-#include "quirewise/base/compression.h"
+#include "quirewise/deflate/deflate.h"
+#include "quirewise/lzma/lzma.h"
 #include "quirewise/bzip2/bzip2.h"
 #include "quirewise/types/status.h"
 
@@ -385,7 +386,7 @@ static int miff_read_samples(const uint8_t *bytes,
             return 0;
         }
         if (header->compression == MIFF_COMPRESSION_LZMA) {
-            ok = qwbase_compression_inflate_xz(joined, joined_size, samples,
+            ok = qwlzma_inflate_xz(joined, joined_size, samples,
                                                expected,
                                                256u * 1024u * 1024u);
             free(joined);
@@ -407,7 +408,7 @@ static int miff_read_samples(const uint8_t *bytes,
             *out_samples = samples;
             return 1;
         }
-        ok = qwbase_compression_inflate_zlib(joined, joined_size, samples,
+        ok = qwdeflate_inflate_zlib(joined, joined_size, samples,
                                              expected);
         if (!ok && joined_size > 2u) {
             /* ImageMagick terminates MIFF Zip streams with Z_SYNC_FLUSH, so
@@ -421,7 +422,7 @@ static int miff_read_samples(const uint8_t *bytes,
                 memcpy(padded, joined + 2u, joined_size - 2u);
                 memcpy(padded + joined_size - 2u, final_block,
                        sizeof(final_block));
-                ok = qwbase_compression_inflate_raw(
+                ok = qwdeflate_inflate_raw(
                     padded, joined_size - 2u + sizeof(final_block), samples,
                     expected);
                 free(padded);

@@ -1,6 +1,6 @@
 #include "image_internal.h"
 
-#include <quirewise/base/compression.h>
+#include "quirewise/deflate/deflate.h"
 
 #include <limits.h>
 #include <math.h>
@@ -467,7 +467,7 @@ static int xcf_decode_tile(const QwXcfReader *reader, uint64_t tile_offset,
             ? QW_STATUS_OK : QW_STATUS_ERR_FORMAT;
     }
     if (compression == 2u) {
-        return qwbase_compression_inflate_zlib(input, input_size, tile, tile_size)
+        return qwdeflate_inflate_zlib(input, input_size, tile, tile_size)
             ? QW_STATUS_OK : QW_STATUS_ERR_FORMAT;
     }
     return QW_STATUS_ERR_UNSUPPORTED;

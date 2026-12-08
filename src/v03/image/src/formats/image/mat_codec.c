@@ -1,6 +1,6 @@
 #include "image_internal.h"
 
-#include "quirewise/base/compression.h"
+#include "quirewise/deflate/deflate.h"
 #include "quirewise/types/status.h"
 
 #include <stdint.h>
@@ -133,18 +133,18 @@ int qwimage_mat_decode_page(const void *data, size_t size,
         while (capacity <= 64u * 1024u * 1024u) {
             uint8_t *candidate = (uint8_t *)malloc(capacity);
             size_t produced = 0u;
-            QwBaseCompressionInflateStatus inflate_status;
+            QwDeflateInflateStatus inflate_status;
             if (candidate == NULL) {
                 return QW_STATUS_ERR_OUT_OF_MEMORY;
             }
-            inflate_status = qwbase_compression_inflate_zlib_bounded(
+            inflate_status = qwdeflate_inflate_zlib_bounded(
                 body, (size_t)body_size, candidate, capacity, &produced);
-            if (inflate_status == QWBASE_COMPRESSION_INFLATE_OUTPUT_FULL) {
+            if (inflate_status == QWDEFLATE_INFLATE_OUTPUT_FULL) {
                 free(candidate);
                 capacity *= 2u;
                 continue;
             }
-            if (inflate_status != QWBASE_COMPRESSION_INFLATE_OK) {
+            if (inflate_status != QWDEFLATE_INFLATE_OK) {
                 free(candidate);
                 return QW_STATUS_ERR_FORMAT;
             }

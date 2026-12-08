@@ -5,7 +5,7 @@
 
 #include "quirewise/types/status.h"
 
-#include <quirewise/base/compression.h>
+#include "quirewise/deflate/deflate.h"
 
 #include "jpeg_decoder.h"
 
@@ -756,10 +756,10 @@ static int tiff_inflate_attempt(const uint8_t *source,
                                 int zlib_wrapped)
 {
     if (zlib_wrapped) {
-        return qwbase_compression_inflate_zlib(source, source_size, destination,
+        return qwdeflate_inflate_zlib(source, source_size, destination,
                                            destination_size);
     }
-    return qwbase_compression_inflate_raw(source, source_size, destination,
+    return qwdeflate_inflate_raw(source, source_size, destination,
                                       destination_size);
 }
 

@@ -16,7 +16,7 @@
 
 #include "image_internal.h"
 
-#include "quirewise/base/compression.h"
+#include "quirewise/deflate/deflate.h"
 
 #include <math.h>
 #include <stdint.h>
@@ -945,13 +945,13 @@ static int dwa_inflate(const uint8_t *source,
                        size_t capacity,
                        size_t *written)
 {
-    QwBaseCompressionInflateStatus status;
+    QwDeflateInflateStatus status;
 
     *written = 0u;
     if (source_size == 0u) return 0;
-    status = qwbase_compression_inflate_zlib_bounded(
+    status = qwdeflate_inflate_zlib_bounded(
         source, source_size, destination, capacity, written);
-    return status == QWBASE_COMPRESSION_INFLATE_OK;
+    return status == QWDEFLATE_INFLATE_OK;
 }
 
 int qwimage_exr_dwa_decompress(const uint8_t *source,

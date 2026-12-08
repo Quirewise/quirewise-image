@@ -1,7 +1,7 @@
 #include "image_internal.h"
 #include "../../core/byte_utils.h"
 
-#include <quirewise/base/compression.h>
+#include "quirewise/deflate/deflate.h"
 
 #include <limits.h>
 #include <stdint.h>
@@ -58,7 +58,7 @@ static int png_chunk_crc_valid(const uint8_t *type,
         return 0;
     }
     /* PNG chunk type and payload are contiguous in the original input buffer. */
-    return qwbase_compression_crc32(type, 4u + payload_size) == expected_crc;
+    return qwdeflate_crc32(type, 4u + payload_size) == expected_crc;
 }
 
 static int png_bit_depth_valid(uint8_t color_type, uint8_t bit_depth)
@@ -394,7 +394,7 @@ static int png_inflate_idat(const uint8_t *compressed,
                             size_t raw_size)
 {
     if (!compressed || !raw) return 0;
-    return qwbase_compression_inflate_zlib(compressed, compressed_size, raw,
+    return qwdeflate_inflate_zlib(compressed, compressed_size, raw,
                                        raw_size);
 }
 

@@ -17,7 +17,7 @@
 
 #include "encode_prototypes.h"
 
-#include <quirewise/base/compression.h>
+#include "quirewise/deflate/deflate.h"
 
 #include <stdint.h>
 #include <stdlib.h>
@@ -128,7 +128,7 @@ static void png_chunk(uint8_t *out, size_t *position, const char type[4],
     if (size) memcpy(out + *position, data, size);
     *position += size;
     encode_write_u32be(out + *position,
-                       qwbase_compression_crc32(out + type_position, 4u + size));
+                       qwdeflate_crc32(out + type_position, 4u + size));
     *position += 4u;
 }
 
@@ -161,7 +161,7 @@ static int image_encode_png(const QwImage *image, uint8_t **out_data,
         *target++ = 0u; /* filter: None */
         memcpy(target, image->pixels + row * image->stride, row_bytes);
     }
-    zlib_capacity = qwbase_compression_zlib_bound(raw_size);
+    zlib_capacity = qwdeflate_zlib_bound(raw_size);
     if (zlib_capacity == SIZE_MAX) {
         free(raw);
         return (int)QWIMAGE_ERR_RESOURCE_LIMIT;
@@ -171,7 +171,7 @@ static int image_encode_png(const QwImage *image, uint8_t **out_data,
         free(raw);
         return (int)QWIMAGE_ERR_OUT_OF_MEMORY;
     }
-    if (!qwbase_compression_deflate_zlib(raw, raw_size, zlib_data,
+    if (!qwdeflate_deflate_zlib(raw, raw_size, zlib_data,
                                      zlib_capacity, &zlib_size)) {
         free(raw);
         free(zlib_data);
@@ -329,11 +329,11 @@ static int image_encode_tiff(const QwImage *image, uint8_t **out_data,
     strip = raw;
     strip_size = pixel_bytes;
     {
-        size_t bound = qwbase_compression_zlib_bound(pixel_bytes);
+        size_t bound = qwdeflate_zlib_bound(pixel_bytes);
         if (bound != SIZE_MAX) compressed = (uint8_t *)malloc(bound);
         if (compressed) {
             size_t produced = 0u;
-            if (qwbase_compression_deflate_zlib(raw, pixel_bytes, compressed,
+            if (qwdeflate_deflate_zlib(raw, pixel_bytes, compressed,
                                             bound, &produced) &&
                 produced < pixel_bytes) {
                 strip = compressed;

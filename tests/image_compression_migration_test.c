@@ -1,4 +1,4 @@
-#include <quirewise/base/compression.h>
+#include "quirewise/deflate/deflate.h"
 #include <quirewise/image/internal/image.h>
 
 #include <stdint.h>
@@ -78,7 +78,7 @@ static int append_png_chunk(uint8_t *output, size_t capacity, size_t *position,
     if (payload_size) {
         memcpy(output + *position + 8u, payload, payload_size);
     }
-    crc = qwbase_compression_crc32(output + *position + 4u, payload_size + 4u);
+    crc = qwdeflate_crc32(output + *position + 4u, payload_size + 4u);
     write_be32(output + *position + 8u + payload_size, crc);
     *position += chunk_size;
     return 1;
@@ -128,7 +128,7 @@ static int test_png_zlib_path(void)
     uint8_t png[128];
     size_t compressed_size = 0u;
     size_t png_size = 0u;
-    CHECK(qwbase_compression_deflate_zlib_stored(
+    CHECK(qwdeflate_deflate_zlib_stored(
         raw_pixels, sizeof(raw_pixels), compressed, sizeof(compressed),
         &compressed_size));
     memcpy(png, signature, sizeof(signature));
@@ -160,7 +160,7 @@ static int test_xcf_zlib_tile_path(void)
     uint32_t hierarchy_offset;
     uint32_t level_offset;
     uint32_t tile_offset;
-    CHECK(qwbase_compression_deflate_zlib_stored(
+    CHECK(qwdeflate_deflate_zlib_stored(
         raw_pixels, sizeof(raw_pixels), compressed, sizeof(compressed),
         &compressed_size));
     CHECK(sizeof(magic) <= sizeof(xcf));
@@ -236,11 +236,11 @@ static int test_tiff_deflate_variant(int raw_deflate)
     size_t tiff_size;
     uint8_t *entry;
     if (raw_deflate) {
-        CHECK(qwbase_compression_deflate_raw_stored(
+        CHECK(qwdeflate_deflate_raw_stored(
             raw_pixels, sizeof(raw_pixels), compressed, sizeof(compressed),
             &compressed_size));
     } else {
-        CHECK(qwbase_compression_deflate_zlib_stored(
+        CHECK(qwdeflate_deflate_zlib_stored(
             raw_pixels, sizeof(raw_pixels), compressed, sizeof(compressed),
             &compressed_size));
     }
