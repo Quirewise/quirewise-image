@@ -1,6 +1,6 @@
 #include "image_reader.h"
 
-#include "quirewise/base/png.h"
+#include "quirewise/png/png.h"
 
 #include "image_internal.h"
 #include "tiff_decode.h"
@@ -108,7 +108,7 @@ int qwimage_reader_page_png(const void *data, size_t size, size_t index,
         qwimage_release_page(&page);
         return QWIMAGE_READER_ERR_FORMAT;
     }
-    bound = qwbase_png_rgb8_bound(page.width, page.height);
+    bound = qwpng_rgb8_bound(page.width, page.height);
     if (bound == 0u) {
         qwimage_release_page(&page);
         return QWIMAGE_READER_ERR_RESOURCE_LIMIT;
@@ -118,7 +118,7 @@ int qwimage_reader_page_png(const void *data, size_t size, size_t index,
         qwimage_release_page(&page);
         return QWIMAGE_READER_ERR_OUT_OF_MEMORY;
     }
-    if (!qwbase_png_encode_rgb8(page.data, page.width, page.height, png,
+    if (!qwpng_encode_rgb8(page.data, page.width, page.height, png,
                                 bound, &png_size)) {
         free(png);
         qwimage_release_page(&page);

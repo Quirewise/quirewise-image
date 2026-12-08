@@ -45,6 +45,14 @@ if(NOT TARGET Quirewise::Bzip2)
         find_package(QuirewiseBzip2 CONFIG REQUIRED)
     endif()
 endif()
+# Page rasters are emitted as PNG by the standalone package.
+if(NOT TARGET Quirewise::Png)
+    if(QUIREWISE_PNG_SOURCE_DIR)
+        add_subdirectory("${QUIREWISE_PNG_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/quirewise-png")
+    else()
+        find_package(QuirewisePng CONFIG REQUIRED)
+    endif()
+endif()
 
 file(GLOB_RECURSE QW_IMAGE_ABSORBED CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/src/v03/*.c")
@@ -76,7 +84,8 @@ target_link_libraries(quirewise_image
     PUBLIC Quirewise::Core
     PUBLIC Quirewise::Base
     PUBLIC Quirewise::Ccitt
-    PUBLIC Quirewise::Bzip2)
+    PUBLIC Quirewise::Bzip2
+    PUBLIC Quirewise::Png)
 if(UNIX)
     target_link_libraries(quirewise_image PRIVATE m)
 endif()
