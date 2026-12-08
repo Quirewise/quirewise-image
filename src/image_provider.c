@@ -945,7 +945,7 @@ const QwProvider *quirewise_image_provider(void) {
     return &qw_image_provider_descriptor;
 }
 
-int quirewise_image_register(QwError *error) {
+QwStatus quirewise_image_register(QwError *error) {
     size_t i;
     int status = qw_registry_register(&qw_image_provider_descriptor, error);
     if (status != QW_STATUS_OK) {
