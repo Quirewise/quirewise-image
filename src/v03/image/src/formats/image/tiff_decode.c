@@ -996,21 +996,21 @@ static int tiff_decode_block(const QwTiffFile *file,
         size_t stride = qwccitt_row_bytes(width);
         size_t bits_size = stride * rows;
         uint8_t *bits;
-        int decoded;
+        QwStatus decoded;
         if (bits_size != expected_size) return QW_STATUS_ERR_FORMAT;
         bits = (uint8_t *)malloc(bits_size ? bits_size : 1u);
         if (!bits) return QW_STATUS_ERR_OUT_OF_MEMORY;
         if (info->compression == TIFF_COMPRESSION_CCITT_T6) {
             decoded = qwccitt_g4_decode(source, source_size, width, rows,
-                                             bits, bits_size);
+                                        bits, bits_size);
         } else if (info->t4_2d) {
             decoded = qwccitt_g3_2d_decode(source, source_size, width,
-                                                rows, bits, bits_size);
+                                           rows, bits, bits_size);
         } else {
             decoded = qwccitt_g3_1d_decode(source, source_size, width,
-                                                rows, bits, bits_size);
+                                           rows, bits, bits_size);
         }
-        if (!decoded) {
+        if (decoded != QW_STATUS_OK) {
             free(bits);
             return QW_STATUS_ERR_DECODE;
         }

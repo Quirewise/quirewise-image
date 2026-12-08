@@ -356,7 +356,7 @@ static int miff_read_samples(const uint8_t *bytes,
          * length][fragment] records forming one zlib or xz stream. */
         size_t position = 0u;
         size_t joined_size = 0u;
-        int ok;
+        QwStatus ok;
         joined = (uint8_t *)malloc(payload_size ? payload_size : 1u);
         if (joined == NULL) {
             free(samples);
@@ -390,7 +390,7 @@ static int miff_read_samples(const uint8_t *bytes,
                                                expected,
                                                256u * 1024u * 1024u);
             free(joined);
-            if (!ok) {
+            if (ok != QW_STATUS_OK) {
                 free(samples);
                 return 0;
             }
@@ -399,9 +399,9 @@ static int miff_read_samples(const uint8_t *bytes,
         }
         if (header->compression == MIFF_COMPRESSION_BZIP) {
             ok = qwbzip2_decompress(joined, joined_size, samples,
-                                    expected) == QW_STATUS_OK;
+                                    expected);
             free(joined);
-            if (!ok) {
+            if (ok != QW_STATUS_OK) {
                 free(samples);
                 return 0;
             }
@@ -409,8 +409,8 @@ static int miff_read_samples(const uint8_t *bytes,
             return 1;
         }
         ok = qwdeflate_inflate_zlib(joined, joined_size, samples,
-                                    expected) == QW_STATUS_OK;
-        if (!ok && joined_size > 2u) {
+                                    expected);
+        if (ok != QW_STATUS_OK && joined_size > 2u) {
             /* ImageMagick terminates MIFF Zip streams with Z_SYNC_FLUSH, so
              * the zlib trailer is missing: close the raw deflate stream with
              * an empty final stored block instead. */
@@ -423,13 +423,13 @@ static int miff_read_samples(const uint8_t *bytes,
                 memcpy(padded + joined_size - 2u, final_block,
                        sizeof(final_block));
                 ok = qwdeflate_inflate_raw(
-                         padded, joined_size - 2u + sizeof(final_block),
-                         samples, expected) == QW_STATUS_OK;
+                    padded, joined_size - 2u + sizeof(final_block),
+                    samples, expected);
                 free(padded);
             }
         }
         free(joined);
-        if (!ok) {
+        if (ok != QW_STATUS_OK) {
             free(samples);
             return 0;
         }

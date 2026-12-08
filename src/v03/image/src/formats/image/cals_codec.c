@@ -93,9 +93,9 @@ int qwimage_cals_decode_page(const void *data, size_t size,
     }
     bits = (uint8_t *)calloc(bits_size ? bits_size : 1u, 1u);
     if (bits == NULL) return QW_STATUS_ERR_OUT_OF_MEMORY;
-    if (!qwccitt_g4_decode(bytes + CALS_HEADER_SIZE,
+    if (qwccitt_g4_decode(bytes + CALS_HEADER_SIZE,
                                 size - CALS_HEADER_SIZE, width, height, bits,
-                                bits_size)) {
+                                bits_size) != QW_STATUS_OK) {
         free(bits);
         return QW_STATUS_ERR_DECODE;
     }
