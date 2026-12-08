@@ -8,7 +8,7 @@
  * accepted. */
 
 #include "image_internal.h"
-#include "jpeg_decoder.h"
+#include "quirewise/jpeg/jpeg.h"
 
 #include "quirewise/types/status.h"
 
@@ -117,7 +117,7 @@ int qwimage_jng_decode_page(const void *data, size_t size, QwPageImage *out_page
         free(alpha_data);
         return QW_STATUS_ERR_FORMAT;
     }
-    if (qwimage_jpeg_decode(jpeg_data, jpeg_size, &image) != QW_STATUS_OK) {
+    if (qwjpeg_decode_image(jpeg_data, jpeg_size, &image) != QW_STATUS_OK) {
         free(jpeg_data);
         free(alpha_data);
         return QW_STATUS_ERR_DECODE;
@@ -125,16 +125,16 @@ int qwimage_jng_decode_page(const void *data, size_t size, QwPageImage *out_page
     free(jpeg_data);
     if ((uint32_t)image.width != width || (uint32_t)image.height != height ||
         (image.channels != 1 && image.channels != 3)) {
-        qwimage_jpeg_image_free(&image);
+        qwjpeg_image_free(&image);
         free(alpha_data);
         return QW_STATUS_ERR_FORMAT;
     }
     if ((color_type == 12 || color_type == 14) && alpha_size != 0u) {
-        if (qwimage_jpeg_decode(alpha_data, alpha_size, &alpha) !=
+        if (qwjpeg_decode_image(alpha_data, alpha_size, &alpha) !=
                 QW_STATUS_OK ||
             alpha.width != image.width || alpha.height != image.height) {
-            qwimage_jpeg_image_free(&alpha);
-            qwimage_jpeg_image_free(&image);
+            qwjpeg_image_free(&alpha);
+            qwjpeg_image_free(&image);
             free(alpha_data);
             return QW_STATUS_ERR_DECODE;
         }
@@ -142,15 +142,15 @@ int qwimage_jng_decode_page(const void *data, size_t size, QwPageImage *out_page
     free(alpha_data);
     pixel_count = (size_t)image.width * (size_t)image.height;
     if (pixel_count > SIZE_MAX / 3u) {
-        qwimage_jpeg_image_free(&alpha);
-        qwimage_jpeg_image_free(&image);
+        qwjpeg_image_free(&alpha);
+        qwjpeg_image_free(&image);
         return QW_STATUS_ERR_FORMAT;
     }
     output_size = pixel_count * 3u;
     rgb = (uint8_t *)malloc(output_size ? output_size : 1u);
     if (rgb == NULL) {
-        qwimage_jpeg_image_free(&alpha);
-        qwimage_jpeg_image_free(&image);
+        qwjpeg_image_free(&alpha);
+        qwjpeg_image_free(&image);
         return QW_STATUS_ERR_OUT_OF_MEMORY;
     }
     {
@@ -179,8 +179,8 @@ int qwimage_jng_decode_page(const void *data, size_t size, QwPageImage *out_page
                                               255u * (255u - a) + 127u) / 255u);
         }
     }
-    qwimage_jpeg_image_free(&alpha);
-    qwimage_jpeg_image_free(&image);
+    qwjpeg_image_free(&alpha);
+    qwjpeg_image_free(&image);
     out_page->data = rgb;
     out_page->size = output_size;
     out_page->kind = QW_PAGE_IMAGE_RGB24;

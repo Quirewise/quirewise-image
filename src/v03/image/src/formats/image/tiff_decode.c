@@ -7,7 +7,7 @@
 
 #include "quirewise/deflate/deflate.h"
 
-#include "jpeg_decoder.h"
+#include "quirewise/jpeg/jpeg.h"
 
 #include <limits.h>
 #include <stdio.h>
@@ -860,10 +860,10 @@ static int tiff_decode_jpeg_strip(const uint8_t *source,
         QwJpegImage image;
         size_t count = (size_t)width * (size_t)rows;
         size_t i;
-        if (qwimage_jpeg_decode(jpeg_data, jpeg_size, &image) != 0) goto jpeg_fail;
+        if (qwjpeg_decode_image(jpeg_data, jpeg_size, &image) != 0) goto jpeg_fail;
         if (image.width != (int)width || image.height != (int)rows ||
             (image.channels != 1 && image.channels != 3)) {
-            qwimage_jpeg_image_free(&image);
+            qwjpeg_image_free(&image);
             goto jpeg_fail;
         }
         if (image.channels == requested_channels) {
@@ -883,7 +883,7 @@ static int tiff_decode_jpeg_strip(const uint8_t *source,
                 destination[i * 3u + 2u] = gray;
             }
         }
-        qwimage_jpeg_image_free(&image);
+        qwjpeg_image_free(&image);
     }
     free(joined);
     return 1;

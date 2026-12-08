@@ -1,5 +1,5 @@
 #include "image_internal.h"
-#include "jpeg_decoder.h"
+#include "quirewise/jpeg/jpeg.h"
 #include "../../core/byte_utils.h"
 
 #include "quirewise/types/status.h"
@@ -422,7 +422,7 @@ static int dcm_decode_encapsulated(const uint8_t *bytes, size_t size,
         QwJpegImage image;
         size_t pixel;
         memset(&image, 0, sizeof(image));
-        if (qwimage_jpeg_decode(payload, total, &image) != QW_STATUS_OK) {
+        if (qwjpeg_decode_image(payload, total, &image) != QW_STATUS_OK) {
             free(payload);
             return QW_STATUS_ERR_DECODE;
         }
@@ -432,7 +432,7 @@ static int dcm_decode_encapsulated(const uint8_t *bytes, size_t size,
             size_t pixel_count = width * height;
             uint8_t *rgb = (uint8_t *)malloc(pixel_count * 3u);
             if (rgb == NULL) {
-                qwimage_jpeg_image_free(&image);
+                qwjpeg_image_free(&image);
                 free(payload);
                 return QW_STATUS_ERR_OUT_OF_MEMORY;
             }
@@ -448,7 +448,7 @@ static int dcm_decode_encapsulated(const uint8_t *bytes, size_t size,
                 }
             }
             free(payload);
-            qwimage_jpeg_image_free(&image);
+            qwjpeg_image_free(&image);
             out_page->data = rgb;
             out_page->size = pixel_count * 3u;
             out_page->kind = QW_PAGE_IMAGE_RGB24;

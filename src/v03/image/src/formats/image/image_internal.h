@@ -200,11 +200,6 @@ int qwimage_gif_decode_page(const void *data, size_t size, QwPageImage *out_page
 int qwimage_gif_frame_count(const uint8_t *data, size_t size, size_t *out_count);
 int qwimage_gif_decode_frame(const void *data, size_t size, size_t frame_index,
                              QwPageImage *out_page);
-int qwimage_jpeg_probe(const void *data, size_t size);
-int qwimage_jpeg_parse(const void *data,
-                  size_t size,
-                  uint32_t *out_width,
-                  uint32_t *out_height);
 int qwimage_psd_probe(const void *data, size_t size);
 int qwimage_psd_decode_page(const void *data, size_t size, QwPageImage *out_page);
 int qwimage_hdr_probe(const void *data, size_t size);

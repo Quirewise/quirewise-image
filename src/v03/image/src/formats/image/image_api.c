@@ -1,4 +1,5 @@
 #include "quirewise/image/internal/image.h"
+#include "quirewise/jpeg/jpeg.h"
 
 #include "image_internal.h"
 #include "tiff_decode.h"
@@ -20,10 +21,10 @@ int qwimage_probe(const void *data, size_t size)
     if (!data || !size) {
         return 0;
     }
-    if (qwimage_jpeg_probe(data, size)) {
+    if (qwjpeg_probe(data, size)) {
         uint32_t jpeg_width;
         uint32_t jpeg_height;
-        return qwimage_jpeg_parse(data, size, &jpeg_width, &jpeg_height) == QW_STATUS_OK;
+        return qwjpeg_parse_dimensions(data, size, &jpeg_width, &jpeg_height) == QW_STATUS_OK;
     }
     if (qwimage_webp_probe(data, size)) {
         return qwimage_webp_parse(data, size, &webp_width, &webp_height,

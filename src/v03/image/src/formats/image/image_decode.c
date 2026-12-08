@@ -2,7 +2,7 @@
 #include "../../core/byte_utils.h"
 
 #include "quirewise/types/status.h"
-#include "jpeg_decoder.h"
+#include "quirewise/jpeg/jpeg.h"
 #include "tiff_decode.h"
 #include <limits.h>
 #include <stdint.h>
@@ -348,8 +348,8 @@ int qwimage_decode_page(const void *data,
     if (qwimage_gif_probe(data, size)) {
         return qwimage_gif_decode_page(data, size, out_page);
     }
-    if (qwimage_jpeg_probe(data, size)) {
-        int jpeg_rc = qwimage_jpeg_parse(data, size, &jpeg_width, &jpeg_height);
+    if (qwjpeg_probe(data, size)) {
+        int jpeg_rc = qwjpeg_parse_dimensions(data, size, &jpeg_width, &jpeg_height);
         if (jpeg_rc != QW_STATUS_OK) return jpeg_rc;
         jpeg_parsed = 1;
     }
@@ -571,7 +571,7 @@ int qwimage_decode_page(const void *data,
         if (!qwimage_dimensions_within_limits(jpeg_width, jpeg_height)) {
             return QW_STATUS_ERR_RESOURCE_LIMIT;
         }
-        if (qwimage_jpeg_decode((const uint8_t *)data, size, &jpeg_image) != 0) {
+        if (qwjpeg_decode_image((const uint8_t *)data, size, &jpeg_image) != 0) {
             return QW_STATUS_ERR_FORMAT;
         }
         decoded = jpeg_image.pixels;
