@@ -54,6 +54,15 @@ if(NOT TARGET Quirewise::Png)
     endif()
 endif()
 
+# JPEG 2000 decoding comes from the standalone package.
+if(NOT TARGET Quirewise::Jp2)
+    if(QUIREWISE_JP2_SOURCE_DIR)
+        add_subdirectory("${QUIREWISE_JP2_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/quirewise-jp2")
+    else()
+        find_package(QuirewiseJp2 CONFIG REQUIRED)
+    endif()
+endif()
+
 file(GLOB_RECURSE QW_IMAGE_ABSORBED CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/src/v03/*.c")
 # The JPEG XL container probe is provided by jxl_parser.c; the decoder is still
@@ -85,7 +94,8 @@ target_link_libraries(quirewise_image
     PUBLIC Quirewise::Base
     PUBLIC Quirewise::Ccitt
     PUBLIC Quirewise::Bzip2
-    PUBLIC Quirewise::Png)
+    PUBLIC Quirewise::Png
+    PUBLIC Quirewise::Jp2)
 if(UNIX)
     target_link_libraries(quirewise_image PRIVATE m)
 endif()
