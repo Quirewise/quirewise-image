@@ -18,6 +18,7 @@
 #include "encode_prototypes.h"
 
 #include "quirewise/deflate/deflate.h"
+#include "quirewise/jpeg/jpeg.h"
 
 #include <stdint.h>
 #include <stdlib.h>
@@ -25,9 +26,37 @@
 
 #define QWIMAGE_ENCODE_MAX_PIXELS ((size_t)64u * 1024u * 1024u)
 
-/* Baseline JPEG encoder (jpeg_encode.c). */
-int qwimage_jpeg_encode(const QwImage *image, uint8_t **out_data,
-                         size_t *out_size);
+/* Baseline JPEG encoding lives in quirewise-jpeg; this adapter maps the image
+ * status vocabulary onto the shared QwStatus taxonomy. */
+static int qwimage_encode_jpeg_via_package(const QwImage *image,
+                                           uint8_t **out_data,
+                                           size_t *out_size)
+{
+    uint32_t channels;
+    QwStatus status;
+    if (image == NULL || image->pixels == NULL) {
+        return (int)QWIMAGE_ERR_INVALID_ARGUMENT;
+    }
+    if (image->format != QWIMAGE_PIXEL_GRAY8 &&
+        image->format != QWIMAGE_PIXEL_RGB24) {
+        return (int)QWIMAGE_ERR_INVALID_ARGUMENT;
+    }
+    channels = image->format == QWIMAGE_PIXEL_RGB24 ? 3u : 1u;
+    status = qwjpeg_encode_rgb8(image->pixels, image->width, image->height,
+                                channels, out_data, out_size);
+    switch (status) {
+    case QW_STATUS_OK:
+        return (int)QWIMAGE_OK;
+    case QW_STATUS_ERR_INVALID_ARGUMENT:
+        return (int)QWIMAGE_ERR_INVALID_ARGUMENT;
+    case QW_STATUS_ERR_RESOURCE_LIMIT:
+    case QW_STATUS_ERR_OUT_OF_MEMORY:
+        return (int)QWIMAGE_ERR_RESOURCE_LIMIT;
+    default:
+        return (int)QWIMAGE_ERR_FORMAT;
+    }
+}
+
 int qwimage_webp_encode(const QwImage *image, uint8_t **out_data,
                          size_t *out_size);
 int qwimage_tga_encode(const QwImage *image, uint8_t **out_data,
@@ -420,7 +449,7 @@ int qwimage_encode(const QwImage *image, QwImageEncodeFormat format,
     case QWIMAGE_ENCODE_TIFF:
         return image_encode_tiff(image, out_data, out_size);
     case QWIMAGE_ENCODE_JPEG:
-        return qwimage_jpeg_encode(image, out_data, out_size);
+        return qwimage_encode_jpeg_via_package(image, out_data, out_size);
     case QWIMAGE_ENCODE_WEBP:
         return qwimage_webp_encode(image, out_data, out_size);
     case QWIMAGE_ENCODE_TGA:

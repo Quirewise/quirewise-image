@@ -68,6 +68,15 @@ if(NOT TARGET Quirewise::Png)
     endif()
 endif()
 
+# Baseline JPEG decoding/encoding come from the standalone package.
+if(NOT TARGET Quirewise::Jpeg)
+    if(QUIREWISE_JPEG_SOURCE_DIR)
+        add_subdirectory("${QUIREWISE_JPEG_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/quirewise-jpeg")
+    else()
+        find_package(QuirewiseJpeg CONFIG REQUIRED)
+    endif()
+endif()
+
 # JPEG 2000 decoding comes from the standalone package.
 if(NOT TARGET Quirewise::Jp2)
     if(QUIREWISE_JP2_SOURCE_DIR)
@@ -109,6 +118,7 @@ target_link_libraries(quirewise_image
     PUBLIC Quirewise::Ccitt
     PUBLIC Quirewise::Bzip2
     PUBLIC Quirewise::Png
+    PUBLIC Quirewise::Jpeg
     PUBLIC Quirewise::Jp2)
 if(UNIX)
     target_link_libraries(quirewise_image PRIVATE m)
