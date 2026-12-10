@@ -279,10 +279,10 @@ int main(void)
                          QWIMAGE_PIXEL_RGB24))
         ++failures;
     if (!run_decode_case("synthetic_rgba8_alpha_16x16.jp2", 16u, 16u,
-                         QWIMAGE_PIXEL_RGB24))
+                         QWIMAGE_PIXEL_RGBA32))
         ++failures;
     if (!run_decode_case("synthetic_rgba8_cdef_premultiplied_alpha_component2_16x16.jp2",
-                         16u, 16u, QWIMAGE_PIXEL_RGB24))
+                         16u, 16u, QWIMAGE_PIXEL_RGBA32))
         ++failures;
     if (!run_decode_case("synthetic_gray8_palette_gray_cmap_13x17.jp2", 13u, 17u,
                          QWIMAGE_PIXEL_GRAY8))

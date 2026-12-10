@@ -43,7 +43,8 @@ typedef enum QwImageStatus {
 
 typedef enum QwImagePixelFormat {
     QWIMAGE_PIXEL_GRAY8 = 1,
-    QWIMAGE_PIXEL_RGB24 = 2
+    QWIMAGE_PIXEL_RGB24 = 2,
+    QWIMAGE_PIXEL_RGBA32 = 3
 } QwImagePixelFormat;
 
 /*! Decoded pixel storage is owned by this value and released with qw_image_free. */

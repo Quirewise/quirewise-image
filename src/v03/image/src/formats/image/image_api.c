@@ -79,6 +79,9 @@ int qwimage_decode(const void *data, size_t size, QwImage *out_image)
     } else if (page.kind == QW_PAGE_IMAGE_RGB24) {
         channels = 3u;
         format = QWIMAGE_PIXEL_RGB24;
+    } else if (page.kind == QW_PAGE_IMAGE_RGBA32) {
+        channels = 4u;
+        format = QWIMAGE_PIXEL_RGBA32;
     } else {
         qwimage_release_page(&page);
         return QWIMAGE_ERR_UNSUPPORTED;
