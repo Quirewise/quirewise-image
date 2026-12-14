@@ -171,6 +171,7 @@ static void qw_surface_check_one(const QwSurfaceCase *test_case) {
                       "the converted PNG has the wrong dimensions");
             }
         }
+        qw_sink_close(&sink);
     }
     qw_buffer_free(&converted);
     free(bytes);

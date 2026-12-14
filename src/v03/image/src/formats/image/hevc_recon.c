@@ -790,16 +790,6 @@ for (gy = 1; gy < gh; ++gy) {
 int qwhevc_recon_finish(QwHevcRecon *r)
 {
     size_t ci;
-    {
-        size_t t;
-        int qmin = 99, qmax = -1, big = 0;
-        for (t = 0; t < r->ntu; ++t) {
-            int q = r->tus[t].qp;
-            if (q < qmin) qmin = q;
-            if (q > qmax) qmax = q;
-            if (r->tus[t].n > 200) big++;
-        }
-    }
     for (ci = 0; ci < r->ncu; ++ci) {
         QwReconCu *cu = &r->cus[ci];
         int size = 1 << cu->log2;

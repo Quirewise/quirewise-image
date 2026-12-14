@@ -155,8 +155,14 @@ if(BUILD_TESTING)
     qw_image_test(quirewise_image_fuzz_smoke tests/image_fuzz_smoke.c)
     qw_image_test(quirewise_image_malformed_test tests/image_malformed_test.c)
     qw_image_test(quirewise_image_jp2_profile_matrix_test tests/jp2_profile_matrix_test.c)
+    if(QUIREWISE_JP2_SOURCE_DIR)
+        set(_qw_image_jp2_data "${QUIREWISE_JP2_SOURCE_DIR}/tests/data/jp2")
+    else()
+        set(_qw_image_jp2_data "${CMAKE_CURRENT_SOURCE_DIR}/../quirewise-jp2/tests/data/jp2")
+    endif()
+    file(TO_CMAKE_PATH "${_qw_image_jp2_data}" _qw_image_jp2_data)
     target_compile_definitions(quirewise_image_jp2_profile_matrix_test PRIVATE
-        QUIREWISE_IMAGE_JP2_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../quirewise-jp2/tests/data/jp2")
+        QUIREWISE_IMAGE_JP2_FIXTURE_DIR="${_qw_image_jp2_data}")
     qw_image_test(quirewise_image_exr_dwa_test tests/exr_dwa_test.c)
     target_compile_definitions(quirewise_image_exr_dwa_test PRIVATE
         QUIREWISE_EXR_DWA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data/formats")
@@ -170,6 +176,10 @@ if(BUILD_TESTING)
         tests/image_provider_surface_test.c)
     target_compile_definitions(quirewise_image_provider_surface_test PRIVATE
         QUIREWISE_IMAGE_PROVIDER_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data/formats")
+    qw_image_test(quirewise_image_codec_lifecycle_test
+        tests/image_codec_lifecycle_test.c)
+    target_compile_definitions(quirewise_image_codec_lifecycle_test PRIVATE
+        QUIREWISE_IMAGE_LIFECYCLE_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data/formats")
 
     add_executable(quirewise_image_jp2_coverage_fuzzer tests/jp2_coverage_fuzzer.c)
     target_compile_features(quirewise_image_jp2_coverage_fuzzer PRIVATE c_std_11)
@@ -180,7 +190,5 @@ if(BUILD_TESTING)
     target_link_libraries(quirewise_image_jp2_coverage_fuzzer PRIVATE Quirewise::Image)
     add_test(NAME quirewise_image_jp2_coverage_fuzzer
         COMMAND quirewise_image_jp2_coverage_fuzzer --runs 16
-                "${CMAKE_CURRENT_SOURCE_DIR}/../quirewise-jp2/tests/data/jp2/gray53_13x17.jp2")
+                "${_qw_image_jp2_data}/gray53_13x17.jp2")
 endif()
-
-

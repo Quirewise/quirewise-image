@@ -68,6 +68,8 @@ void qwhevc_decoder_free(QwHevcDecoder *dec)
     dec->qp_grid = NULL;
     free(dec->qpy_cu);
     dec->qpy_cu = NULL;
+    free(dec->sao_map);
+    dec->sao_map = NULL;
 }
 
 static int get_ct_depth(const QwHevcDecoder *dec, int x, int y)
@@ -867,13 +869,6 @@ static void decode_quadtree(QwHevcDecoder *dec, int x, int y, int log2_size,
                                                                    : dec->last_qpy;
         qa = pred;
         qb = pred;
-        if (0 && dec->qpy_cu) {
-            int bx, by;
-            int qv = pred % 52;
-            for (by = qgy; by < qgy + (1 << log2_size) && by < (int)dec->sps->pic_height; by += 4)
-                for (bx = qgx; bx < qgx + (1 << log2_size) && bx < (int)dec->sps->pic_width; bx += 4)
-                    dec->qpy_cu[(by / 4) * dec->qpy_stride + bx / 4] = (uint8_t)qv;
-        }
         if (dec->qpy_cu && qgx >= 4) {
             if (((qgx - 4) >> dec->sps->log2_ctb_size) == (qgx >> dec->sps->log2_ctb_size))
                 qa = dec->qpy_cu[(qgy / 4) * dec->qpy_stride + (qgx - 4) / 4];
