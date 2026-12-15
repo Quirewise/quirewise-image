@@ -170,6 +170,8 @@ if(BUILD_TESTING)
     target_compile_definitions(quirewise_image_psd_layers_test PRIVATE
         QUIREWISE_PSD_LAYERED="${CMAKE_CURRENT_SOURCE_DIR}/tests/data/formats/psd-layered.psd")
     qw_image_test(quirewise_image_webp_animation_test tests/webp_animation_test.c)
+    target_sources(quirewise_image_webp_animation_test PRIVATE
+        tests/webp_vp8_recon_test.c tests/webp_vp8_coverage_test.c)
     target_compile_definitions(quirewise_image_webp_animation_test PRIVATE
         QUIREWISE_IMAGE_WEBP_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data/webp")
     qw_image_test(quirewise_image_provider_surface_test
