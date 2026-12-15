@@ -5,6 +5,6 @@
 
 #define QWAV1_QM_TOTAL_SIZE 3344
 
-extern const int16_t qwav1_iwt_matrix_ref[15][2][QWAV1_QM_TOTAL_SIZE];
+extern const int16_t *const qwav1_iwt_matrix_ref[15][2];
 
 #endif
