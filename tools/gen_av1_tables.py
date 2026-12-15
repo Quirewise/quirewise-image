@@ -14,7 +14,6 @@ Usage:
 import argparse
 import os
 import re
-import sys
 
 CDF_SELECTION = [
     # (source symbol, context field name)
