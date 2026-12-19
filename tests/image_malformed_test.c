@@ -1,4 +1,4 @@
-#include <quirewise/image/internal/image.h>
+#include <quirewise/image/pixels.h>
 
 #include <stdint.h>
 #include <stdio.h>
@@ -115,14 +115,14 @@ static const unsigned char malformed_wpg[] = {
 
 int main(void)
 {
-    QwImage image;
+    QwImagePixels image;
     int status;
 
     memset(&image, 0, sizeof(image));
-    status = qwimage_decode(malformed_wpg, sizeof(malformed_wpg), &image);
+    status = qwimage_pixels_decode(malformed_wpg, sizeof(malformed_wpg), &image);
     /* Either outcome is acceptable as long as the decoder does not crash. */
     if (status == 0) {
-        qwimage_free(&image);
+        qwimage_pixels_release(&image);
     }
     /* Sanity check: the original, untouched fixture still decodes. */
     {

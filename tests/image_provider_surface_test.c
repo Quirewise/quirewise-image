@@ -117,6 +117,10 @@ static void qw_surface_check_one(const QwSurfaceCase *test_case) {
     }
     CHECK(qw_registry_find_writer_for_target("png") != NULL,
           "no provider can write png");
+    CHECK(qw_registry_find_writer_for_target("avif") != NULL,
+          "no provider can write avif");
+    CHECK(qw_registry_find_writer_for_target("heic") != NULL,
+          "no provider can write heic");
 
     /* The public read verb must see the extension hint and label the block. */
     qw_read_options_init(&read_options);
@@ -171,6 +175,7 @@ static void qw_surface_check_one(const QwSurfaceCase *test_case) {
                       "the converted PNG has the wrong dimensions");
             }
         }
+        qw_sink_close(&sink);
     }
     qw_buffer_free(&converted);
     free(bytes);

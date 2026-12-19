@@ -1,5 +1,5 @@
 #include "quirewise/deflate/deflate.h"
-#include <quirewise/image/internal/image.h>
+#include <quirewise/image/pixels.h>
 
 #include <stdint.h>
 #include <stdio.h>
@@ -97,21 +97,21 @@ static int decode_rgb_fixture(const uint8_t *encoded, size_t encoded_size,
                               const char *format_name)
 {
     static const uint8_t expected_rgb[3] = {0x12u, 0x34u, 0x56u};
-    QwImage image = {0};
-    int decoded = qwimage_decode(encoded, encoded_size, &image);
-    if (decoded != QWIMAGE_OK) {
+    QwImagePixels image = {0};
+    int decoded = qwimage_pixels_decode(encoded, encoded_size, &image);
+    if (decoded != QW_STATUS_OK) {
         fprintf(stderr, "%s fixture did not decode: %s\n", format_name,
-                qwimage_status_string(decoded));
+                qw_status_name((QwStatus)(decoded)));
         return 0;
     }
     if (image.width != 1u || image.height != 1u || image.size != 3u ||
         image.stride != 3u || image.format != QWIMAGE_PIXEL_RGB24 ||
         memcmp(image.pixels, expected_rgb, sizeof(expected_rgb)) != 0) {
         fprintf(stderr, "%s fixture produced unexpected pixels\n", format_name);
-        qwimage_free(&image);
+        qwimage_pixels_release(&image);
         return 0;
     }
-    qwimage_free(&image);
+    qwimage_pixels_release(&image);
     return 1;
 }
 
@@ -274,7 +274,7 @@ static int test_tiff_deflate_variant(int raw_deflate)
                                           : "TIFF zlib Deflate");
 }
 
-static int decode_fixture_file(const char *name, QwImage *out_image)
+static int decode_fixture_file(const char *name, QwImagePixels *out_image)
 {
     char path[1024];
     FILE *file;
@@ -305,17 +305,17 @@ static int decode_fixture_file(const char *name, QwImage *out_image)
         return 0;
     }
     fclose(file);
-    rc = qwimage_decode(encoded, (size_t)length, out_image);
+    rc = qwimage_pixels_decode(encoded, (size_t)length, out_image);
     free(encoded);
-    if (rc != QWIMAGE_OK) {
+    if (rc != QW_STATUS_OK) {
         fprintf(stderr, "%s did not decode: %s\n", name,
-                qwimage_status_string(rc));
+                qw_status_name((QwStatus)(rc)));
         return 0;
     }
     return 1;
 }
 
-static int check_uniform_rgb8(const QwImage *image, const uint8_t expected[3],
+static int check_uniform_rgb8(const QwImagePixels *image, const uint8_t expected[3],
                               int tolerance, const char *label)
 {
     if (image->width != 8u || image->height != 8u ||
@@ -344,22 +344,22 @@ static int check_uniform_rgb8(const QwImage *image, const uint8_t expected[3],
 static int test_tiff_jpeg_tables_path(void)
 {
     static const uint8_t expected_rgb[3] = {128u, 64u, 32u};
-    QwImage image = {0};
+    QwImagePixels image = {0};
     int ok;
     if (!decode_fixture_file("jpeg_compressed_8x8.tif", &image)) return 0;
     ok = check_uniform_rgb8(&image, expected_rgb, 8, "TIFF JPEG");
-    qwimage_free(&image);
+    qwimage_pixels_release(&image);
     return ok;
 }
 
 static int test_jpeg_stream_path(void)
 {
     static const uint8_t expected_rgb[3] = {128u, 64u, 32u};
-    QwImage image = {0};
+    QwImagePixels image = {0};
     int ok;
     if (!decode_fixture_file("standalone_8x8.jpg", &image)) return 0;
     ok = check_uniform_rgb8(&image, expected_rgb, 8, "JPEG");
-    qwimage_free(&image);
+    qwimage_pixels_release(&image);
     return ok;
 }
 
@@ -377,8 +377,8 @@ static int contains_bytes(const uint8_t *data, size_t size,
 
 static int test_tiff_encode_deflate(void)
 {
-    QwImage image;
-    QwImage decoded;
+    QwImagePixels image;
+    QwImagePixels decoded;
     uint8_t pixels[64u * 64u * 3u];
     static const uint8_t compression_tag[12] = {
         0x03u, 0x01u, 0x03u, 0x00u, 0x01u, 0x00u,
@@ -397,27 +397,28 @@ static int test_tiff_encode_deflate(void)
     image.width = 64u;
     image.height = 64u;
     image.stride = 64u * 3u;
+    image.size = sizeof(pixels);
     image.pixels = pixels;
     image.format = QWIMAGE_PIXEL_RGB24;
-    status = qwimage_encode(&image, QWIMAGE_ENCODE_TIFF, &encoded,
+    status = qwimage_pixels_encode(&image, QWIMAGE_ENCODE_TIFF, &encoded,
                              &encoded_size);
-    CHECK(status == QWIMAGE_OK);
+    CHECK(status == QW_STATUS_OK);
     CHECK(encoded != NULL && encoded_size > 8u);
     CHECK(encoded_size < sizeof(pixels));
     CHECK(contains_bytes(encoded, encoded_size, compression_tag,
                          sizeof(compression_tag)));
 
     memset(&decoded, 0, sizeof(decoded));
-    status = qwimage_decode(encoded, encoded_size, &decoded);
-    CHECK(status == QWIMAGE_OK);
+    status = qwimage_pixels_decode(encoded, encoded_size, &decoded);
+    CHECK(status == QW_STATUS_OK);
     CHECK(decoded.width == image.width && decoded.height == image.height);
     CHECK(decoded.format == QWIMAGE_PIXEL_RGB24);
     for (row = 0u; row < image.height; ++row) {
         CHECK(memcmp(decoded.pixels + row * decoded.stride,
                      pixels + row * image.stride, image.stride) == 0);
     }
-    qwimage_free(&decoded);
-    qwimage_buffer_free(encoded);
+    qwimage_pixels_release(&decoded);
+    qwimage_pixels_buffer_release(encoded);
     return 1;
 }
 

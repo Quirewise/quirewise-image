@@ -1,0 +1,21 @@
+@PACKAGE_INIT@
+
+include(CMakeFindDependencyMacro)
+find_dependency(QuirewiseCore CONFIG)
+find_dependency(QuirewiseTypes CONFIG)
+find_dependency(QuirewiseDeflate CONFIG)
+find_dependency(QuirewiseLzma CONFIG)
+find_dependency(QuirewiseCcitt CONFIG)
+find_dependency(QuirewiseBzip2 CONFIG)
+find_dependency(QuirewisePng CONFIG)
+find_dependency(QuirewiseJpeg CONFIG)
+find_dependency(QuirewiseJp2 CONFIG)
+find_dependency(QuirewiseTiff CONFIG)
+find_dependency(QuirewiseWebp CONFIG)
+find_dependency(QuirewiseJxl CONFIG)
+find_dependency(QuirewisePixel 1.0 CONFIG)
+find_dependency(QuirewiseHeif 0.1 CONFIG)
+
+include("${CMAKE_CURRENT_LIST_DIR}/QuirewiseImageTargets.cmake")
+
+check_required_components(QuirewiseImage)

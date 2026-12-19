@@ -1,4 +1,4 @@
-#include <quirewise/image/internal/image.h>
+#include <quirewise/image/pixels.h>
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -50,7 +50,7 @@ static int run_reference_case(const ReferenceCase *test)
     uint8_t *reference = NULL;
     size_t encoded_size = 0u;
     size_t reference_size = 0u;
-    QwImage image = {0};
+    QwImagePixels image = {0};
     size_t i;
     int status;
     int max_diff = 0;
@@ -64,11 +64,11 @@ static int run_reference_case(const ReferenceCase *test)
         free(encoded);
         return 0;
     }
-    status = qwimage_decode(encoded, encoded_size, &image);
+    status = qwimage_pixels_decode(encoded, encoded_size, &image);
     free(encoded);
     if (status != 0) {
         fprintf(stderr, "%s decode failed: %s\n", test->encoded,
-                qwimage_status_string(status));
+                qw_status_name((QwStatus)(status)));
         free(reference);
         return 0;
     }
@@ -77,14 +77,14 @@ static int run_reference_case(const ReferenceCase *test)
         fprintf(stderr, "%s shape mismatch: %ux%u format=%d size=%zu\n",
                 test->encoded, image.width, image.height, (int)image.format,
                 image.size);
-        qwimage_free(&image);
+        qwimage_pixels_release(&image);
         free(reference);
         return 0;
     }
     if (image.size != reference_size) {
         fprintf(stderr, "%s size mismatch: %zu != %zu\n", test->encoded,
                 image.size, reference_size);
-        qwimage_free(&image);
+        qwimage_pixels_release(&image);
         free(reference);
         return 0;
     }
@@ -93,7 +93,7 @@ static int run_reference_case(const ReferenceCase *test)
         if (diff < 0) diff = -diff;
         if (diff > max_diff) max_diff = diff;
     }
-    qwimage_free(&image);
+    qwimage_pixels_release(&image);
     free(reference);
     if (max_diff > test->tolerance) {
         fprintf(stderr, "%s tolerance exceeded: %d > %d\n", test->encoded,
@@ -110,27 +110,27 @@ static int run_decode_case(const char *name, uint32_t width, uint32_t height,
 {
     uint8_t *encoded = NULL;
     size_t encoded_size = 0u;
-    QwImage image = {0};
+    QwImagePixels image = {0};
     int status;
     if (!read_file(name, &encoded, &encoded_size)) {
         fprintf(stderr, "missing fixture: %s\n", name);
         return 0;
     }
-    status = qwimage_decode(encoded, encoded_size, &image);
+    status = qwimage_pixels_decode(encoded, encoded_size, &image);
     free(encoded);
     if (status != 0) {
         fprintf(stderr, "%s decode failed: %s\n", name,
-                qwimage_status_string(status));
+                qw_status_name((QwStatus)(status)));
         return 0;
     }
     if (image.width != width || image.height != height ||
         image.format != format) {
         fprintf(stderr, "%s shape mismatch: %ux%u format=%d\n", name,
                 image.width, image.height, (int)image.format);
-        qwimage_free(&image);
+        qwimage_pixels_release(&image);
         return 0;
     }
-    qwimage_free(&image);
+    qwimage_pixels_release(&image);
     printf("decode %s: %ux%u ok\n", name, width, height);
     return 1;
 }
@@ -144,7 +144,7 @@ static int run_rgb_reference_case(const char *encoded_name,
     uint8_t *reference = NULL;
     size_t encoded_size = 0u;
     size_t reference_size = 0u;
-    QwImage image = {0};
+    QwImagePixels image = {0};
     int status;
     if (!read_file(encoded_name, &encoded, &encoded_size)) {
         fprintf(stderr, "missing fixture: %s\n", encoded_name);
@@ -155,11 +155,11 @@ static int run_rgb_reference_case(const char *encoded_name,
         free(encoded);
         return 0;
     }
-    status = qwimage_decode(encoded, encoded_size, &image);
+    status = qwimage_pixels_decode(encoded, encoded_size, &image);
     free(encoded);
     if (status != 0) {
         fprintf(stderr, "%s decode failed: %s\n", encoded_name,
-                qwimage_status_string(status));
+                qw_status_name((QwStatus)(status)));
         free(reference);
         return 0;
     }
@@ -170,11 +170,11 @@ static int run_rgb_reference_case(const char *encoded_name,
         fprintf(stderr, "%s RGB reference mismatch: %ux%u format=%d size=%zu/%zu\n",
                 encoded_name, image.width, image.height, (int)image.format,
                 image.size, reference_size);
-        qwimage_free(&image);
+        qwimage_pixels_release(&image);
         free(reference);
         return 0;
     }
-    qwimage_free(&image);
+    qwimage_pixels_release(&image);
     free(reference);
     printf("golden %s: %ux%u rgb24 byte-identical\n", encoded_name, width,
            height);
@@ -186,7 +186,7 @@ static int test_oversized_tiled_codestream(void)
     uint8_t *encoded = NULL;
     size_t encoded_size = 0u;
     size_t index;
-    QwImage image = {0};
+    QwImagePixels image = {0};
     int status;
     int patched = 0;
     if (!read_file("synthetic_gray8_16x16_tiles_8x8.j2k", &encoded,
@@ -226,17 +226,17 @@ static int test_oversized_tiled_codestream(void)
         fprintf(stderr, "no SIZ marker in the tiled fixture\n");
         return 0;
     }
-    status = qwimage_decode(encoded, encoded_size, &image);
+    status = qwimage_pixels_decode(encoded, encoded_size, &image);
     free(encoded);
-    if (status != QWIMAGE_ERR_RESOURCE_LIMIT) {
+    if (status != QW_STATUS_ERR_RESOURCE_LIMIT) {
         fprintf(stderr, "oversized tiled codestream status %d (%s), expected %d\n",
-                status, qwimage_status_string(status),
-                QWIMAGE_ERR_RESOURCE_LIMIT);
+                status, qw_status_name((QwStatus)(status)),
+                QW_STATUS_ERR_RESOURCE_LIMIT);
         return 0;
     }
     if (image.pixels != NULL) {
         fputs("oversized tiled codestream published pixels\n", stderr);
-        qwimage_free(&image);
+        qwimage_pixels_release(&image);
         return 0;
     }
     puts("oversized tiled codestream rejected with RESOURCE_LIMIT");

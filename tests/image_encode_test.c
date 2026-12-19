@@ -1,6 +1,6 @@
 /* Image encoder tests: PNG/BMP/TIFF round-trip through the decode API. */
 
-#include <quirewise/image/internal/image.h>
+#include <quirewise/image/pixels.h>
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -12,7 +12,7 @@ static void fail(const char *message)
     exit(1);
 }
 
-static int pixel_matches(const QwImage *decoded, unsigned row, unsigned column,
+static int pixel_matches(const QwImagePixels *decoded, unsigned row, unsigned column,
                          const uint8_t *expected, size_t expected_stride,
                          int expected_gray)
 {
@@ -40,17 +40,17 @@ static int decode_and_compare(const uint8_t *bytes, size_t size,
                               const uint8_t *expected, size_t expected_stride,
                               int expected_gray)
 {
-    QwImage decoded;
+    QwImagePixels decoded;
     unsigned row;
 
     memset(&decoded, 0, sizeof(decoded));
-    if (qwimage_decode(bytes, size, &decoded) != QWIMAGE_OK ||
+    if (qwimage_pixels_decode(bytes, size, &decoded) != QW_STATUS_OK ||
         !decoded.pixels) {
         fprintf(stderr, "decode failed for %zu bytes\n", size);
         return 0;
     }
     if (decoded.width != width || decoded.height != height) {
-        qwimage_free(&decoded);
+        qwimage_pixels_release(&decoded);
         return 0;
     }
     for (row = 0u; row < height; ++row) {
@@ -59,12 +59,12 @@ static int decode_and_compare(const uint8_t *bytes, size_t size,
         for (column = 0u; column < width; ++column) {
             if (!pixel_matches(&decoded, row, column, expected,
                                expected_stride, expected_gray)) {
-                qwimage_free(&decoded);
+                qwimage_pixels_release(&decoded);
                 return 0;
             }
         }
     }
-    qwimage_free(&decoded);
+    qwimage_pixels_release(&decoded);
     return 1;
 }
 
@@ -74,8 +74,8 @@ int main(void)
         255u, 0u, 0u, 0u, 255u, 0u, 0u, 0u, 255u, 255u, 255u, 255u
     };
     static const uint8_t gray_pixels[4] = {0u, 85u, 170u, 255u};
-    QwImage rgb;
-    QwImage gray;
+    QwImagePixels rgb;
+    QwImagePixels gray;
     QwImageEncodeFormat formats[] = { QWIMAGE_ENCODE_PNG,
                                       QWIMAGE_ENCODE_BMP,
                                       QWIMAGE_ENCODE_TIFF,
@@ -115,8 +115,8 @@ int main(void)
         uint8_t *encoded = NULL;
         size_t encoded_size = 0u;
 
-        if (qwimage_encode(&rgb, formats[index], &encoded, &encoded_size) !=
-                QWIMAGE_OK ||
+        if (qwimage_pixels_encode(&rgb, formats[index], &encoded, &encoded_size) !=
+                QW_STATUS_OK ||
             !encoded || !encoded_size)
             fail("RGB encode failed");
         if (!decode_and_compare(encoded, encoded_size, 2u, 2u, rgb_pixels, 6u,
@@ -134,12 +134,12 @@ int main(void)
         if (formats[index] == QWIMAGE_ENCODE_TIFF &&
             (encoded[0] != 'I' || encoded[1] != 'I' || encoded[2] != 42))
             fail("TIFF signature");
-        qwimage_buffer_free(encoded);
+        qwimage_pixels_buffer_release(encoded);
 
         encoded = NULL;
         encoded_size = 0u;
-        if (qwimage_encode(&gray, formats[index], &encoded, &encoded_size) !=
-                QWIMAGE_OK ||
+        if (qwimage_pixels_encode(&gray, formats[index], &encoded, &encoded_size) !=
+                QW_STATUS_OK ||
             !encoded || !encoded_size)
             fail("gray encode failed");
         if (!decode_and_compare(encoded, encoded_size, 2u, 2u, gray_pixels, 2u,
@@ -149,16 +149,16 @@ int main(void)
                     (int)formats[index]);
             exit(1);
         }
-        qwimage_buffer_free(encoded);
+        qwimage_pixels_buffer_release(encoded);
     }
 
     /* HDR is Radiance RGBE (gamma + exponent quantization): use a tolerance. */
     {
         static uint8_t gray_hdr[64];
-        QwImage gray_image;
+        QwImagePixels gray_image;
         uint8_t *encoded = NULL;
         size_t encoded_size = 0u;
-        QwImage decoded;
+        QwImagePixels decoded;
         int index;
 
         for (index = 0; index < 64; ++index)
@@ -170,38 +170,38 @@ int main(void)
         gray_image.width = 8u;
         gray_image.height = 8u;
         gray_image.format = QWIMAGE_PIXEL_GRAY8;
-        if (qwimage_encode(&gray_image, QWIMAGE_ENCODE_HDR, &encoded,
-                            &encoded_size) != QWIMAGE_OK ||
+        if (qwimage_pixels_encode(&gray_image, QWIMAGE_ENCODE_HDR, &encoded,
+                            &encoded_size) != QW_STATUS_OK ||
             !encoded ||
             memcmp(encoded, "#?RADIANCE", 10u) != 0)
             fail("HDR encode failed");
         memset(&decoded, 0, sizeof(decoded));
-        if (qwimage_decode(encoded, encoded_size, &decoded) != QWIMAGE_OK ||
+        if (qwimage_pixels_decode(encoded, encoded_size, &decoded) != QW_STATUS_OK ||
             decoded.width != 8u || decoded.height != 8u || !decoded.pixels) {
-            qwimage_buffer_free(encoded);
+            qwimage_pixels_buffer_release(encoded);
             fail("HDR did not decode");
         }
         for (index = 0; index < 64; ++index) {
             int value = decoded.pixels[(size_t)index * 3u];
             if (value < (int)gray_hdr[index] - 12 ||
                 value > (int)gray_hdr[index] + 12) {
-                qwimage_free(&decoded);
-                qwimage_buffer_free(encoded);
+                qwimage_pixels_release(&decoded);
+                qwimage_pixels_buffer_release(encoded);
                 fail("HDR gray value drifted");
             }
         }
-        qwimage_free(&decoded);
-        qwimage_buffer_free(encoded);
+        qwimage_pixels_release(&decoded);
+        qwimage_pixels_buffer_release(encoded);
 
         encoded = NULL;
         encoded_size = 0u;
-        if (qwimage_encode(&rgb, QWIMAGE_ENCODE_HDR, &encoded,
-                            &encoded_size) != QWIMAGE_OK)
+        if (qwimage_pixels_encode(&rgb, QWIMAGE_ENCODE_HDR, &encoded,
+                            &encoded_size) != QW_STATUS_OK)
             fail("RGB HDR encode failed");
         memset(&decoded, 0, sizeof(decoded));
-        if (qwimage_decode(encoded, encoded_size, &decoded) != QWIMAGE_OK ||
+        if (qwimage_pixels_decode(encoded, encoded_size, &decoded) != QW_STATUS_OK ||
             !decoded.pixels) {
-            qwimage_buffer_free(encoded);
+            qwimage_pixels_buffer_release(encoded);
             fail("RGB HDR did not decode");
         }
         for (index = 0; index < 4; ++index) {
@@ -213,23 +213,23 @@ int main(void)
             int channel;
             for (channel = 0; channel < 3; ++channel) {
                 if (abs((int)actual[channel] - wanted[channel]) > 40) {
-                    qwimage_free(&decoded);
-                    qwimage_buffer_free(encoded);
+                    qwimage_pixels_release(&decoded);
+                    qwimage_pixels_buffer_release(encoded);
                     fail("RGB HDR color drifted too far");
                 }
             }
         }
-        qwimage_free(&decoded);
-        qwimage_buffer_free(encoded);
+        qwimage_pixels_release(&decoded);
+        qwimage_pixels_buffer_release(encoded);
     }
     /* GIF: Gray8 uses the identity palette (exact), RGB24 uses a 3:3:2 cube
      * with bin centers (lossy, checked with a tolerance). */
     {
         static uint8_t gray_gif[64];
-        QwImage gray_image;
+        QwImagePixels gray_image;
         uint8_t *encoded = NULL;
         size_t encoded_size = 0u;
-        QwImage decoded;
+        QwImagePixels decoded;
         int index;
 
         for (index = 0; index < 64; ++index)
@@ -241,15 +241,15 @@ int main(void)
         gray_image.width = 8u;
         gray_image.height = 8u;
         gray_image.format = QWIMAGE_PIXEL_GRAY8;
-        if (qwimage_encode(&gray_image, QWIMAGE_ENCODE_GIF, &encoded,
-                            &encoded_size) != QWIMAGE_OK ||
+        if (qwimage_pixels_encode(&gray_image, QWIMAGE_ENCODE_GIF, &encoded,
+                            &encoded_size) != QW_STATUS_OK ||
             !encoded || encoded_size < 6u ||
             memcmp(encoded, "GIF89a", 6u) != 0)
             fail("GIF encode failed");
         memset(&decoded, 0, sizeof(decoded));
-        if (qwimage_decode(encoded, encoded_size, &decoded) != QWIMAGE_OK ||
+        if (qwimage_pixels_decode(encoded, encoded_size, &decoded) != QW_STATUS_OK ||
             decoded.width != 8u || decoded.height != 8u || !decoded.pixels) {
-            qwimage_buffer_free(encoded);
+            qwimage_pixels_buffer_release(encoded);
             fail("GIF did not decode");
         }
         for (index = 0; index < 64; ++index) {
@@ -258,23 +258,23 @@ int main(void)
                             : decoded.pixels[index * 3];
             if (value < (int)gray_gif[index] - 2 ||
                 value > (int)gray_gif[index] + 2) {
-                qwimage_free(&decoded);
-                qwimage_buffer_free(encoded);
+                qwimage_pixels_release(&decoded);
+                qwimage_pixels_buffer_release(encoded);
                 fail("GIF gray value drifted");
             }
         }
-        qwimage_free(&decoded);
-        qwimage_buffer_free(encoded);
+        qwimage_pixels_release(&decoded);
+        qwimage_pixels_buffer_release(encoded);
 
         encoded = NULL;
         encoded_size = 0u;
-        if (qwimage_encode(&rgb, QWIMAGE_ENCODE_GIF, &encoded,
-                            &encoded_size) != QWIMAGE_OK)
+        if (qwimage_pixels_encode(&rgb, QWIMAGE_ENCODE_GIF, &encoded,
+                            &encoded_size) != QW_STATUS_OK)
             fail("RGB GIF encode failed");
         memset(&decoded, 0, sizeof(decoded));
-        if (qwimage_decode(encoded, encoded_size, &decoded) != QWIMAGE_OK ||
+        if (qwimage_pixels_decode(encoded, encoded_size, &decoded) != QW_STATUS_OK ||
             !decoded.pixels) {
-            qwimage_buffer_free(encoded);
+            qwimage_pixels_buffer_release(encoded);
             fail("RGB GIF did not decode");
         }
         for (index = 0; index < 4; ++index) {
@@ -286,14 +286,14 @@ int main(void)
             int channel;
             for (channel = 0; channel < 3; ++channel) {
                 if (abs((int)actual[channel] - wanted[channel]) > 40) {
-                    qwimage_free(&decoded);
-                    qwimage_buffer_free(encoded);
+                    qwimage_pixels_release(&decoded);
+                    qwimage_pixels_buffer_release(encoded);
                     fail("RGB GIF color drifted too far");
                 }
             }
         }
-        qwimage_free(&decoded);
-        qwimage_buffer_free(encoded);
+        qwimage_pixels_release(&decoded);
+        qwimage_pixels_buffer_release(encoded);
     }
 
     /* Baseline JPEG is lossy: encode uniform 8x8 blocks so every pixel lands
@@ -301,11 +301,11 @@ int main(void)
     {
         static uint8_t red_pixels[8u * 8u * 3u];
         static uint8_t gray_block[8u * 8u];
-        QwImage red;
-        QwImage gray_image;
+        QwImagePixels red;
+        QwImagePixels gray_image;
         uint8_t *encoded = NULL;
         size_t encoded_size = 0u;
-        QwImage decoded;
+        QwImagePixels decoded;
         int row;
         int column;
 
@@ -331,16 +331,16 @@ int main(void)
         gray_image.height = 8u;
         gray_image.format = QWIMAGE_PIXEL_GRAY8;
 
-        if (qwimage_encode(&red, QWIMAGE_ENCODE_JPEG, &encoded,
-                            &encoded_size) != QWIMAGE_OK ||
+        if (qwimage_pixels_encode(&red, QWIMAGE_ENCODE_JPEG, &encoded,
+                            &encoded_size) != QW_STATUS_OK ||
             !encoded || encoded_size < 4u || encoded[0] != 0xffu ||
             encoded[1] != 0xd8u)
             fail("JPEG encode failed");
         memset(&decoded, 0, sizeof(decoded));
-        if (qwimage_decode(encoded, encoded_size, &decoded) != QWIMAGE_OK ||
+        if (qwimage_pixels_decode(encoded, encoded_size, &decoded) != QW_STATUS_OK ||
             decoded.width != 8u || decoded.height != 8u || !decoded.pixels) {
-            if (decoded.pixels) qwimage_free(&decoded);
-            qwimage_buffer_free(encoded);
+            if (decoded.pixels) qwimage_pixels_release(&decoded);
+            qwimage_pixels_buffer_release(encoded);
             fail("JPEG output did not decode");
         }
         for (row = 0; row < 8; ++row) {
@@ -352,25 +352,25 @@ int main(void)
                     fprintf(stderr,
                             "JPEG red block drifted: (%u,%u,%u) at %d,%d\n",
                             pixel[0], pixel[1], pixel[2], row, column);
-                    qwimage_free(&decoded);
-                    qwimage_buffer_free(encoded);
+                    qwimage_pixels_release(&decoded);
+                    qwimage_pixels_buffer_release(encoded);
                     fail("JPEG color drifted");
                 }
             }
         }
-        qwimage_free(&decoded);
-        qwimage_buffer_free(encoded);
+        qwimage_pixels_release(&decoded);
+        qwimage_pixels_buffer_release(encoded);
 
         encoded = NULL;
         encoded_size = 0u;
-        if (qwimage_encode(&gray_image, QWIMAGE_ENCODE_JPEG, &encoded,
-                            &encoded_size) != QWIMAGE_OK)
+        if (qwimage_pixels_encode(&gray_image, QWIMAGE_ENCODE_JPEG, &encoded,
+                            &encoded_size) != QW_STATUS_OK)
             fail("gray JPEG encode failed");
         memset(&decoded, 0, sizeof(decoded));
-        if (qwimage_decode(encoded, encoded_size, &decoded) != QWIMAGE_OK ||
+        if (qwimage_pixels_decode(encoded, encoded_size, &decoded) != QW_STATUS_OK ||
             !decoded.pixels) {
-            if (decoded.pixels) qwimage_free(&decoded);
-            qwimage_buffer_free(encoded);
+            if (decoded.pixels) qwimage_pixels_release(&decoded);
+            qwimage_pixels_buffer_release(encoded);
             fail("gray JPEG did not decode");
         }
         for (row = 0; row < 8; ++row) {
@@ -379,20 +379,20 @@ int main(void)
                     decoded.pixels[(size_t)row * decoded.stride +
                                    (size_t)column];
                 if (value < 185u || value > 215u) {
-                    qwimage_free(&decoded);
-                    qwimage_buffer_free(encoded);
+                    qwimage_pixels_release(&decoded);
+                    qwimage_pixels_buffer_release(encoded);
                     fail("gray JPEG value drifted");
                 }
             }
         }
-        qwimage_free(&decoded);
-        qwimage_buffer_free(encoded);
+        qwimage_pixels_release(&decoded);
+        qwimage_pixels_buffer_release(encoded);
     }
 
-    if (qwimage_encode(NULL, QWIMAGE_ENCODE_PNG, NULL, NULL) !=
-        QWIMAGE_ERR_INVALID_ARGUMENT)
+    if (qwimage_pixels_encode(NULL, QWIMAGE_ENCODE_PNG, NULL, NULL) !=
+        QW_STATUS_ERR_INVALID_ARGUMENT)
         fail("NULL arguments were accepted");
-    qwimage_buffer_free(NULL);
+    qwimage_pixels_buffer_release(NULL);
     puts("Quirewise image encoder tests passed");
     return 0;
 }

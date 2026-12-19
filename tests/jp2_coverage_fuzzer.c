@@ -3,7 +3,7 @@
 #include <quirewise/jp2/jp2.h>
 
 #if defined(QW_JP2_FUZZ_PUBLIC_DISPATCH)
-#include <quirewise/image/internal/image.h>
+#include <quirewise/image/pixels.h>
 #endif
 
 #include <stdint.h>
@@ -119,7 +119,7 @@ static void qwimage_jp2_fuzz_run_input(const uint8_t *data,
                                  int collect_stats)
 {
 #if defined(QW_JP2_FUZZ_PUBLIC_DISPATCH)
-    QwImage image = {0};
+    QwImagePixels image = {0};
 #else
     QwPageImage page = {0};
 #endif
@@ -133,8 +133,8 @@ static void qwimage_jp2_fuzz_run_input(const uint8_t *data,
         ++qwimage_jp2_fuzz_stats.structure_valid;
     }
 #if defined(QW_JP2_FUZZ_PUBLIC_DISPATCH)
-    decode_rc = qwimage_decode(data, size, &image);
-    if (decode_rc == QWIMAGE_OK) {
+    decode_rc = qwimage_pixels_decode(data, size, &image);
+    if (decode_rc == QW_STATUS_OK) {
         size_t channels = image.format == QWIMAGE_PIXEL_GRAY8 ? 1u :
                           image.format == QWIMAGE_PIXEL_RGB24 ? 3u : 0u;
         size_t expected_stride = 0u;
@@ -155,7 +155,7 @@ static void qwimage_jp2_fuzz_run_input(const uint8_t *data,
             }
         }
         if (collect_stats) ++qwimage_jp2_fuzz_stats.decode_success;
-    } else if (decode_rc == QWIMAGE_ERR_UNSUPPORTED) {
+    } else if (decode_rc == QW_STATUS_ERR_UNSUPPORTED) {
         if (collect_stats) ++qwimage_jp2_fuzz_stats.decode_unsupported;
         if (image.pixels || image.size || image.stride || image.width ||
             image.height || image.format) {
@@ -164,12 +164,12 @@ static void qwimage_jp2_fuzz_run_input(const uint8_t *data,
     } else if (collect_stats) {
         ++qwimage_jp2_fuzz_stats.decode_other;
     }
-    if (decode_rc != QWIMAGE_OK &&
+    if (decode_rc != QW_STATUS_OK &&
         (image.pixels || image.size || image.stride || image.width ||
          image.height || image.format)) {
         invalid_output = 1;
     }
-    qwimage_free(&image);
+    qwimage_pixels_release(&image);
 #else
     decode_rc = qwjp2_decode(data, size, &page);
     if (decode_rc == QW_STATUS_OK) {

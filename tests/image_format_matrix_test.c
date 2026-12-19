@@ -2,7 +2,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "quirewise/image/internal/image.h"
+#include "quirewise/image/pixels.h"
 
 #ifndef QUIREWISE_IMAGE_FORMAT_DATA_DIR
 #  define QUIREWISE_IMAGE_FORMAT_DATA_DIR "."
@@ -18,6 +18,11 @@ typedef struct FormatCase {
 
 static const FormatCase format_cases[] = {
     {"jxl_lossless_32x24.jxl", "jxl_lossless_32x24.jxl.rgb24", 32, 24, 0},
+    /* JPEG XL container (jxlc / jxlp) and prefix-coded grayscale fixtures from
+     * the standalone quirewise-jxl package; expected pixels come from libjxl. */
+    {"jxl_lossless_32x24_jxlc.jxl", "jxl_lossless_32x24.jxl.rgb24", 32, 24, 0},
+    {"jxl_lossless_32x24_jxlp.jxl", "jxl_lossless_32x24.jxl.rgb24", 32, 24, 0},
+    {"jxl_gray_16x16_random.jxl", "jxl_gray_16x16_random.jxl.rgb24", 16, 16, 0},
     {"avif_lossless_32x24.avif", "avif_lossless_32x24.avif.rgb24", 32, 24, 0},
     {"avif_plain_32x24.avif", "avif_plain_32x24.avif.rgb24", 32, 24, 0},
     {"avif_420_matrix6_32x24.avif", "avif_420_matrix6_32x24.avif.rgb24",
@@ -212,7 +217,10 @@ static const FormatCase format_cases[] = {
     {"tiff_g32d_64x48.tif", "tiff_g32d_64x48.tif.rgb24", 64, 48, 0},
     {"tiff_float32_16x12.tif", "tiff_float32_16x12.tif.rgb24", 16, 12, 0},
     {"tiff_gray_float_16x12.tif", "tiff_gray_float_16x12.tif.rgb24",
-     16, 12, 0}};
+     16, 12, 0},
+    {"gray4_16x12.tif", "gray4_16x12.tif.rgb24", 16, 12, 0},
+    {"packbits_rgb_24x16.tif", "packbits_rgb_24x16.tif.rgb24", 24, 16, 0},
+    {"palette4_16x12.tif", "palette4_16x12.tif.rgb24", 16, 12, 0}};
 
 static unsigned char *read_file(const char *name, size_t *size) {
     char path[1024];
@@ -254,7 +262,7 @@ static int check_case(const FormatCase *test) {
     size_t reference_size = 0;
     unsigned char *data = read_file(test->file, &data_size);
     unsigned char *reference = read_file(test->reference, &reference_size);
-    QwImage image;
+    QwImagePixels image;
     size_t pixels;
     size_t index;
     int rc;
@@ -270,7 +278,7 @@ static int check_case(const FormatCase *test) {
         return 1;
     }
     memset(&image, 0, sizeof(image));
-    rc = qwimage_decode(data, data_size, &image);
+    rc = qwimage_pixels_decode(data, data_size, &image);
     free(data);
     if (rc != 0) {
         fprintf(stderr, "format_matrix: %s decode failed rc=%d\n", test->file,
@@ -282,7 +290,7 @@ static int check_case(const FormatCase *test) {
         fprintf(stderr, "format_matrix: %s is %ux%u, expected %ux%u\n",
                 test->file, image.width, image.height, test->width,
                 test->height);
-        qwimage_free(&image);
+        qwimage_pixels_release(&image);
         free(reference);
         return 1;
     }
@@ -290,7 +298,7 @@ static int check_case(const FormatCase *test) {
     if (reference_size != pixels * 3u) {
         fprintf(stderr, "format_matrix: %s reference size mismatch\n",
                 test->reference);
-        qwimage_free(&image);
+        qwimage_pixels_release(&image);
         free(reference);
         return 1;
     }
@@ -318,12 +326,12 @@ static int check_case(const FormatCase *test) {
                     "%u,%u,%u\n",
                     test->file, x, y, r, g, b, reference[index * 3u],
                     reference[index * 3u + 1u], reference[index * 3u + 2u]);
-            qwimage_free(&image);
+            qwimage_pixels_release(&image);
             free(reference);
             return 1;
         }
     }
-    qwimage_free(&image);
+    qwimage_pixels_release(&image);
     free(reference);
     return 0;
 }
@@ -344,19 +352,19 @@ static int check_truncated(const char *file)
     }
     for (index = 0; index < sizeof(fractions) / sizeof(fractions[0]); ++index) {
         size_t cut = data_size * fractions[index] / divisors[index];
-        QwImage image;
+        QwImagePixels image;
         int rc;
         if (cut >= data_size) cut = data_size - 1u;
         memset(&image, 0, sizeof(image));
-        rc = qwimage_decode(data, cut, &image);
+        rc = qwimage_pixels_decode(data, cut, &image);
         if (rc == 0) {
-            qwimage_free(&image);
+            qwimage_pixels_release(&image);
             fprintf(stderr, "format_matrix: %s truncated to %zu bytes decoded\n",
                     file, cut);
             ++failures;
             continue;
         }
-        qwimage_free(&image);
+        qwimage_pixels_release(&image);
     }
     free(data);
     return failures;
@@ -370,6 +378,7 @@ int main(void) {
     }
     failures += check_truncated("avif_plain_32x24.avif");
     failures += check_truncated("jxl_lossless_32x24.jxl");
+    failures += check_truncated("jxl_lossless_32x24_jxlc.jxl");
     failures += check_truncated("heic_intra_32x24.heic");
     failures += check_truncated("heic_rows_128x96.heic");
     if (failures != 0) {

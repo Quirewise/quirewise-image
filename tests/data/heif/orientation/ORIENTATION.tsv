@@ -1,0 +1,16 @@
+# name yuv_format base_fixture rotations mirror clap
+orient_avif_irot90 gbrp avif_plain_32x24.avif 90 0 0
+orient_avif_irot180 gbrp avif_plain_32x24.avif 180 0 0
+orient_avif_irot270 gbrp avif_plain_32x24.avif 270 0 0
+orient_avif_imir0 gbrp avif_plain_32x24.avif 0 1 0
+orient_avif_imir1 gbrp avif_plain_32x24.avif 0 2 0
+orient_avif_clap_center gbrp avif_plain_32x24.avif 0 0 1
+orient_avif_clap_offset gbrp avif_plain_32x24.avif 0 0 1
+orient_avif_combo gbrp avif_plain_32x24.avif 90 1 1
+orient_heic_irot90 yuv420p heic_intra_32x24.heic 90 0 0
+orient_heic_irot180 yuv420p heic_intra_32x24.heic 180 0 0
+orient_heic_irot270 yuv420p heic_intra_32x24.heic 270 0 0
+orient_heic_imir0 yuv420p heic_intra_32x24.heic 0 1 0
+orient_heic_imir1 yuv420p heic_intra_32x24.heic 0 2 0
+orient_heic_clap_center yuv420p heic_intra_32x24.heic 0 0 1
+orient_heic_combo yuv420p heic_intra_32x24.heic 90 2 1

@@ -1,4 +1,4 @@
-#include <quirewise/image/internal/image.h>
+#include <quirewise/image/pixels.h>
 
 #include "image_seeds.h"
 
@@ -44,13 +44,13 @@ static void exercise(const unsigned char *seed, size_t seed_size, size_t *ok,
     unsigned char buffer[8192];
     size_t run;
     for (run = 0u; run < FUZZ_RUNS; ++run) {
-        QwImage image;
+        QwImagePixels image;
         size_t size = mutate(seed, seed_size, buffer, sizeof(buffer));
         memset(&image, 0, sizeof(image));
-        (void)qwimage_probe(buffer, size);
-        if (qwimage_decode(buffer, size, &image) == QWIMAGE_OK) {
+        (void)qwimage_pixels_probe(buffer, size);
+        if (qwimage_pixels_decode(buffer, size, &image) == QW_STATUS_OK) {
             ++*ok;
-            qwimage_free(&image);
+            qwimage_pixels_release(&image);
         } else {
             ++*rejected;
         }

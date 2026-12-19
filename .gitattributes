@@ -3,6 +3,7 @@
 *.h text eol=lf
 *.md text eol=lf
 *.cmake text eol=lf
+*.in text eol=lf
 CMakeLists.txt text eol=lf
 *.py text eol=lf
 *.yml text eol=lf
@@ -27,3 +28,12 @@ CMakeLists.txt text eol=lf
 *.pdf binary
 *.ttf binary
 *.otf binary
+
+# Corpus fixtures are byte-exact (manifest sha256); never normalise EOL.
+corpus-manifest.json text eol=lf
+tests/fixtures/** -text
+tests/data/** -text
+
+# HEIF generated indexes keep LF.
+tests/data/heif/SHA256SUMS text eol=lf
+tests/data/heif/orientation/ORIENTATION.tsv text eol=lf
