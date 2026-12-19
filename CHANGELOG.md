@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- Optional QWIR image dialect (`Quirewise::ImageIr`, off by default): building
+  with `-DQUIREWISE_IMAGE_BUILD_IR_DIALECT=ON` adds
+  `include/quirewise/image/image_ir.h`, the `quirewise_image_ir` library and
+  the `qwir_image_register_dialect()` entry point. It registers the
+  `org.quirewise.image` version-1 `Canvas` (OBJECT), `Rgba8Image` (RESOURCE)
+  and `Placement` (OBJECT) types with their exact required properties and
+  links `Quirewise::Ir` only; the default build, install set and exported
+  targets are unchanged. The dialect header documents pixel origin, straight
+  RGBA8 semantics, placement ordering/overwrite rules and sharing identity.
+  `tests/image_ir_test.c` builds the 32x16 host fixture and verifies the
+  dialect through the public IR API, QWIR text/binary round trips and
+  structural rejections.
 - Multi-frame composition and pagination: APNG frames are now
   composed properly. `src/formats/apng/apng_codec.c` parses the full chunk
   stream, assembles all IDAT/fdAT chunks of a frame, decodes each frame
