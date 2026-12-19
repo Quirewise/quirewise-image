@@ -23,6 +23,20 @@ else()
     set(QW_LIBRARY_TYPE STATIC)
 endif()
 
+# Optional QWIR image dialect target (Quirewise::ImageIr).  OFF by default:
+# the default build, install set, exported targets and link interface are
+# unchanged.  When ON, a separate quirewise_image_ir library is built and
+# installed; it links Quirewise::Ir only (IR stays free of image knowledge).
+# IR is resolved from an in-tree checkout when QUIREWISE_IR_SOURCE_DIR is set,
+# otherwise from an installed QuirewiseIr package on CMAKE_PREFIX_PATH.
+option(QUIREWISE_IMAGE_BUILD_IR_DIALECT
+    "Build the optional QWIR image dialect target Quirewise::ImageIr" OFF)
+if(QUIREWISE_IMAGE_BUILD_IR_DIALECT)
+    set(QW_IMAGE_IR_FIND_DEPENDENCY "find_dependency(QuirewiseIr CONFIG)")
+else()
+    set(QW_IMAGE_IR_FIND_DEPENDENCY "")
+endif()
+
 include(CTest)
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
@@ -232,14 +246,72 @@ if(QUIREWISE_BUILD_SHARED AND (MINGW OR UNIX))
         "-Wl,--whole-archive" "$<TARGET_FILE:Quirewise::Types>" "-Wl,--no-whole-archive")
 endif()
 
+# ---------------------------------------------------------------------------
+# Optional QWIR image dialect (Quirewise::ImageIr), OFF by default.
+# ---------------------------------------------------------------------------
+if(QUIREWISE_IMAGE_BUILD_IR_DIALECT)
+    if(NOT TARGET Quirewise::Ir)
+        if(QUIREWISE_IR_SOURCE_DIR)
+            add_subdirectory("${QUIREWISE_IR_SOURCE_DIR}"
+                "${CMAKE_CURRENT_BINARY_DIR}/quirewise-ir")
+        else()
+            find_package(QuirewiseIr CONFIG REQUIRED)
+        endif()
+    endif()
+
+    add_library(quirewise_image_ir ${QW_LIBRARY_TYPE} src/ir/image_ir.c)
+    add_library(Quirewise::ImageIr ALIAS quirewise_image_ir)
+    set_target_properties(quirewise_image_ir PROPERTIES
+        EXPORT_NAME ImageIr
+        OUTPUT_NAME quirewise_image_ir
+        POSITION_INDEPENDENT_CODE ON
+        C_STANDARD 11
+        C_STANDARD_REQUIRED ON)
+    target_compile_features(quirewise_image_ir PUBLIC c_std_11)
+    target_include_directories(quirewise_image_ir
+        PUBLIC
+            "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>"
+            "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>")
+    target_link_libraries(quirewise_image_ir PUBLIC Quirewise::Ir)
+    if(QUIREWISE_BUILD_SHARED)
+        target_compile_definitions(quirewise_image_ir
+            PRIVATE QUIREWISE_IMAGE_IR_EXPORTS
+            PUBLIC QUIREWISE_IMAGE_IR_SHARED)
+        if(WIN32)
+            set_target_properties(quirewise_image_ir PROPERTIES
+                WINDOWS_EXPORT_ALL_SYMBOLS ON)
+        else()
+            set_target_properties(quirewise_image_ir PROPERTIES
+                C_VISIBILITY_PRESET hidden
+                VISIBILITY_INLINES_HIDDEN ON)
+        endif()
+    endif()
+    if(MSVC)
+        target_compile_options(quirewise_image_ir PRIVATE /W4)
+    else()
+        target_compile_options(quirewise_image_ir PRIVATE -Wall -Wextra -Wpedantic
+            -Wshadow -Wstrict-prototypes -Wmissing-prototypes)
+    endif()
+endif()
+
 # Install/export surface for an installed-header consumer. Public headers are
-# include/quirewise/image/image.h and pixels.h only; headers and sources under
-# src/ are private and are never installed.
-install(TARGETS quirewise_image EXPORT QuirewiseImageTargets
+# include/quirewise/image/image.h and pixels.h (plus image_ir.h only when the
+# optional dialect target is built); headers and sources under src/ are private
+# and are never installed.
+set(QW_IMAGE_INSTALL_TARGETS quirewise_image)
+if(QUIREWISE_IMAGE_BUILD_IR_DIALECT)
+    list(APPEND QW_IMAGE_INSTALL_TARGETS quirewise_image_ir)
+endif()
+install(TARGETS ${QW_IMAGE_INSTALL_TARGETS} EXPORT QuirewiseImageTargets
     ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
     LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
     RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
-install(DIRECTORY include/ DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
+install(FILES include/quirewise/image/image.h include/quirewise/image/pixels.h
+    DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/quirewise/image")
+if(QUIREWISE_IMAGE_BUILD_IR_DIALECT)
+    install(FILES include/quirewise/image/image_ir.h
+        DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/quirewise/image")
+endif()
 install(FILES README.md LICENSE
     DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}/doc/quirewise-image")
 install(DIRECTORY docs/
@@ -395,6 +467,13 @@ if(BUILD_TESTING)
     target_compile_definitions(quirewise_image_heif_integration_test PRIVATE
         QUIREWISE_IMAGE_HEIF_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data/heif"
         QUIREWISE_IMAGE_HEIF_FORMAT_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data/formats")
+
+    if(QUIREWISE_IMAGE_BUILD_IR_DIALECT)
+        add_executable(quirewise_image_ir_test tests/image_ir_test.c)
+        target_compile_features(quirewise_image_ir_test PRIVATE c_std_11)
+        target_link_libraries(quirewise_image_ir_test PRIVATE Quirewise::ImageIr Quirewise::Ir)
+        add_test(NAME quirewise_image_ir_test COMMAND quirewise_image_ir_test)
+    endif()
 
     add_executable(quirewise_image_jp2_coverage_fuzzer tests/jp2_coverage_fuzzer.c)
     target_compile_features(quirewise_image_jp2_coverage_fuzzer PRIVATE c_std_11)
