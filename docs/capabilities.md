@@ -166,7 +166,10 @@ Per-target subsets:
   coded grid of at least 8x8, with a `clap` retaining the requested visible
   width and height on readback; no lossless mode. Round-trip distortion is
   bounded by the HEVC encoder subset (see `quirewise-heif` capability notes).
-- `gif`: single frame with palette quantisation; no animation.
+- `gif`: still GIF uses one frame with the fixed 256-entry palette; the
+  public `qwimage_pixels_encode_gif_animation()` API writes same-size
+  GRAY8/RGB24 full-canvas frames with per-frame centisecond delays and
+  NETSCAPE2.0 loop count (disposal 1, no transparency/local palettes).
 - `bmp`: 24-bit BGR bottom-up, 54-byte header.
 - `tga`: uncompressed 24-bit truecolor, top-left origin.
 - `qoi`: RGB literals and end marker (no index/diff/run optimisation).
@@ -244,10 +247,13 @@ Their remaining gaps are tracked below and in the `quirewise-webp` /
   offsets, blend SOURCE/OVER, dispose NONE/BACKGROUND/PREVIOUS, straight
   alpha, acTL/fcTL consistency and provider page consistency are implemented
   and covered by `image_apng_compose_test`. Remaining backlog: APNG writing,
-  frame delay/loop exposure through the public/IR surface.
-- **GIF**: cross-frame composition and disposal handling remain backlog
-  (frames stay independent screen decodes); animated GIF writing; multi-page
-  provider exposure beyond independent frames.
+  frame delay/loop metadata in the Core document IR (public
+  `qwimage_pixels_animation_timing` exists).
+- **GIF**: cross-frame composition/disposal, public timing and multi-page
+  provider pages are implemented; `qwimage_pixels_encode_gif_animation`
+  writes a GRAY8/RGB24 full-canvas animated GIF89a with fixed palette,
+  centisecond delays and NETSCAPE2.0 loop count. Remaining backlog: GIF
+  transparency/local palettes/optimized disposal in the animation encoder.
 - **WebP animation (complete)**: provider frame count and indexed frame
   access are wired (`frame_count` = ANMF frames, one Fixed page per frame);
   the provider multi-page silent-drop policy is removed. Remaining backlog:
@@ -255,8 +261,9 @@ Their remaining gaps are tracked below and in the `quirewise-webp` /
   duration fields; internal hooks expose them).
 - **MNG**: animation chunks (currently only a single embedded PNG is read).
 - **ICO/CUR**: per-entry pages, multiple resolutions, write support.
-- **Animated/multi-frame output**: APNG, GIF animation, WebP animation, PSD/PSB
-  write. TIFF multi-page writing exists in `quirewise-tiff`
+- **Animated/multi-frame output**: APNG, WebP animation and PSD/PSB write remain
+  open; GIF animation is implemented via `qwimage_pixels_encode_gif_animation`.
+  TIFF multi-page writing exists in `quirewise-tiff`
   (`qwtiff_encode_pages`) but is not exposed by Image's public pixel encode
   API in this ABI version (ABI decision).
 - **PNG metadata and colour**: `cHRM`, `gAMA`, `iCCP`, `sBIT`, `sRGB`, `cICP`,

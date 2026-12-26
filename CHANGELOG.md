@@ -1,7 +1,54 @@
 # Changelog
 
-## Unreleased
+## 0.10.0
 
+- GIF encoder budget failures: `GifBuffer` now distinguishes the 64 MiB
+  output cap from allocation failure, and both the still encoder and
+  `qwimage_pixels_encode_gif_animation()` return
+  `QW_STATUS_ERR_RESOURCE_LIMIT` (with zeroed animation outputs) when the
+  output/compressed budget is exhausted. `image_gif_compose_test` now
+  exercises the 64 MiB animation output budget with repeated incompressible
+  4096x1 GRAY8 frames and asserts `RESOURCE_LIMIT` (**183→185 checks**);
+  `gif_encode.c` comments and `docs/capabilities.md` no longer claim GIF
+  has no animation write support.
+- Animated GIF write: new public `qwimage_pixels_encode_gif_animation()`
+  (pixels.h) encodes same-size GRAY8 or RGB24 borrowed frames to a GIF89a
+  with a fixed 256-entry global palette, full-canvas frames, disposal 1,
+  no transparency, per-frame delays rounded to centiseconds and a
+  NETSCAPE2.0 loop count (0 infinite). The existing GIF index helper now
+  respects row stride for GRAY8/RGB24; `image_gif_compose_test` round-trips
+  three frames (100/25/250 ms rounded to 100/30/250 ms, loop=2), decodes
+  each palette-exact color, checks invalid frame/loop inputs with zeroed
+  outputs, covers GRAY8 animation identity colors and padded-stride
+  GRAY8/RGB24 still GIF inputs (155→**183 checks**). README/capabilities
+  updated; no other
+  encoder or composition behavior changed.
+- `image_frame_index_test` now includes `gif_dispose_4x4.gif` in its
+  provider-pagination matrix (four frames; page PNG emission equals
+  `decode_frame` for the composed disposal frames); README's stale GIF
+  composition backlog note was updated to the implemented behavior.
+- Animation timing query: new `qwimage_pixels_animation_timing()` (pixels.h)
+  returns a frame's delay in milliseconds plus loop count and `has_loop` for
+  GIF (GCE centiseconds x10, NETSCAPE2.0/ANIMEXTS1.0 loop), APNG (fcTL
+  delay_num/delay_den floor to ms, acTL num_plays) and animated WebP (ANMF
+  duration/loop); non-animation inputs return `QW_STATUS_ERR_UNSUPPORTED`,
+  out-of-range frames `INVALID_ARGUMENT` with outputs zeroed.
+  `image_gif_compose_test` checks GIF 100 ms/infinite-loop, APNG 40 ms/loop 0
+  and WebP 100/120/140 ms/loop 2 (135→**149 checks**). README/docs/pixels.h
+  and the private sequence contract were updated; encoders and composition
+  APIs are unchanged.
+- GIF animation composition/disposal: `qwimage_gif_decode_frame()` now
+  composes frames onto the logical screen canvas instead of returning each
+  frame independently against the background. It walks preceding frames,
+  applies partial-frame offsets and transparent-pixel skipping, and applies
+  graphic-control disposal method 2 (clear the frame rectangle to the logical
+  screen background) and method 3 (restore the previous canvas); methods 0/1
+  (and reserved 4..7) leave the canvas unchanged. Frame 0/default decode keeps
+  its previous result for full-canvas opaque frames. New
+  `image_gif_compose_test` and `tests/data/formats/gif_dispose_4x4.gif` cover
+  frames 0..3 with blue/green/yellow partial frames and disposal 2/3;
+  `image_public_api_test` and `image_frame_index_test` continue to pass.
+  Delay/loop metadata exposure remains unchanged.
 - Optional QWIR image dialect (`Quirewise::ImageIr`, off by default): building
   with `-DQUIREWISE_IMAGE_BUILD_IR_DIALECT=ON` adds
   `include/quirewise/image/image_ir.h`, the `quirewise_image_ir` library and
@@ -150,7 +197,7 @@
   the TIFF package multi-page write) and `quirewise_image_scan_test`; the format matrix
   gained `gray4_16x12.tif`, `packbits_rgb_24x16.tif` and `palette4_16x12.tif`.
 
-## 0.10.0 - 2026-12-10
+### Initial capabilities
 
 - JPEG 2000 alpha: QwImagePixelFormat gains QWIMAGE_PIXEL_RGBA32 and
   qwimage_decode maps RGBA32 pages to it (4 channels) instead of rejecting

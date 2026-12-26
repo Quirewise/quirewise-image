@@ -504,6 +504,40 @@ int qwimage_apng_frame_count(const uint8_t *data, size_t size,
     return QW_STATUS_OK;
 }
 
+int qwimage_apng_timing(const uint8_t *data, size_t size, size_t frame_index,
+                        uint32_t *out_delay_ms, uint32_t *out_loop_count,
+                        int *out_has_loop)
+{
+    ApngInfo info;
+    int status;
+    uint32_t denominator;
+    if (!data || size == 0u || !out_delay_ms || !out_loop_count ||
+        !out_has_loop) {
+        return QW_STATUS_ERR_INVALID_ARGUMENT;
+    }
+    *out_delay_ms = 0u;
+    *out_loop_count = 0u;
+    *out_has_loop = 0;
+    if (!qwimage_apng_probe(data, size)) {
+        return QW_STATUS_ERR_FORMAT;
+    }
+    status = apng_parse(data, size, &info);
+    if (status != QW_STATUS_OK) return status;
+    if (frame_index >= info.frame_count) {
+        apng_info_clear(&info);
+        return QW_STATUS_ERR_INVALID_ARGUMENT;
+    }
+    denominator = info.frames[frame_index].delay_den != 0u
+                      ? (uint32_t)info.frames[frame_index].delay_den
+                      : 100u;
+    *out_delay_ms = (uint32_t)((uint64_t)info.frames[frame_index].delay_num *
+                               1000u / denominator);
+    *out_loop_count = info.num_plays;
+    *out_has_loop = 1;
+    apng_info_clear(&info);
+    return QW_STATUS_OK;
+}
+
 /* Assembles the frame's compressed data (all IDAT/fdAT spans) into one PNG
  * byte stream with the frame's own dimensions and the global IHDR parameters,
  * palette and transparency. */

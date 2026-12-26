@@ -32,7 +32,8 @@ DICOM decodes native pixel data as well as encapsulated JPEG, JPEG 2000
 and RLE transfer syntaxes, exposing every frame of multi-frame files
 (native frames by offset, encapsulated frames split by the basic offset
 table when present and one fragment per frame otherwise);
-GIF animations expose every frame (page ranges work); APNG animation frames
+GIF animations expose every frame as a composed screen canvas (partial frames,
+transparency and disposal background/previous; page ranges work); APNG animation frames
 are composed (canvas offsets, blend SOURCE/OVER, dispose NONE/BACKGROUND/
 PREVIOUS) and WebP animations expose one composed page per frame;
 PCX and Sun RAS cover 1-bit bilevel (0 = white, matching ImageMagick) as well
@@ -247,8 +248,8 @@ removed after the package passed the equivalence and negative-path suites:
 
 Format families are grouped under `src/formats/` (`gif`, `apng`, `dcx`,
 `dicom`, `psd`, `exr`, `tga`, `qoi`, `pnm`, `misc`) without changing
-behaviour. GIF uses animation frame indexes (frames are decoded independently
-against the screen background; cross-frame composition/disposal is backlog);
+behaviour. GIF uses animation frame indexes of the composed screen canvas
+(partial frames, transparency, disposal background/previous);
 APNG uses composed animation frame indexes; DICOM uses frame indexes;
 DCX uses page indexes; PSD/PSB index 0 is the composite and `1..N` are layers;
 all other formats expose one image. Full semantics are in
@@ -393,7 +394,7 @@ for animated WebP (which has no separate default still image):
 | APNG | `acTL num_frames` (must equal the `fcTL` count) | animation frame 0 (= default image when the first `fcTL` precedes `IDAT`) | composed animation frames |
 | animated WebP | ANMF frame count | first displayed frame | composed frames |
 | multi-page TIFF | IFD chain length | first page | IFD chain order |
-| GIF | frame count | default image / frame 0 | independent frames (no cross-frame compose) |
+| GIF | frame count | default image / frame 0 | composed screen canvas (disposal 2/3 supported); timing via `qwimage_pixels_animation_timing` |
 | DICOM | frame count | frame 0 | frame number order |
 | DCX | page count | page 0 | page order |
 | PSD/PSB | `1 + layer_count` | composite | layer `index - 1` |
@@ -417,11 +418,16 @@ for animated WebP (which has no separate default still image):
   containers. Frame durations/loop/background are available through the
   internal `image_sequence.h` hooks (VP8 3 frames 100/120/140 ms; VP8L 11
   frames 100 ms) but are not yet in the Core document IR.
-- **GIF**: index semantics are documented and tested; cross-frame
-  composition/disposal remains extension backlog (not part of this
-  fix set).
+- **GIF**: animation frames are composed on the logical screen canvas with
+  partial-frame offsets, transparency and disposal 2/3; timing is queried
+  through `qwimage_pixels_animation_timing` (GIF/APNG/animated WebP).
+  `qwimage_pixels_encode_gif_animation()` writes same-size GRAY8/RGB24
+  frames as a full-canvas GIF89a with a fixed global palette, per-frame
+  centisecond delays and NETSCAPE2.0 loop count; the still encode targets
+  remain unchanged.
 - **Tests**: `image_apng_compose_test`, `image_webp_animation_provider_test`
-  and `image_frame_index_test` cover the above, including order/reverse/skip
+  `image_gif_compose_test` and `image_frame_index_test` cover the above,
+  including GIF animation encode round-trip, order/reverse/skip
   access, transparency, out-of-range indexes, corrupt data, resource ceilings
   and provider page consistency.
 
