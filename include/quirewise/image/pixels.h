@@ -184,8 +184,11 @@
  *     returning QW_STATUS_ERR_UNSUPPORTED for animated containers so no frame
  *     is silently dropped; use frame_count/decode_frame for animation.
  *   - multi-page TIFF: page index (IFD chain order);
- *   - GIF: animation frame index (frames decoded independently against the
- *     screen background; no cross-frame composition);
+ *   - GIF: animation frame index of the composed screen canvas. Canvas
+ *     offsets and transparent pixels are applied while walking frames;
+ *     disposal method 2 restores the frame rectangle to the logical screen
+ *     background and method 3 restores the previous canvas, while 0/1 (and
+ *     reserved values 4..7) leave the canvas unchanged;
  *   - DICOM: frame index;
  *   - DCX: page index;
  *   - PSD/PSB: index 0 is the composite, 1 .. layer_count are layers;
@@ -349,6 +352,23 @@ QwStatus qwimage_pixels_decode_frame_ex(
     QwImagePixels *out_image, const QwImagePixelsDecodeOptions *options);
 
 /*
+ * Read animation timing for a GIF, APNG or animated WebP input. `frame_index`
+ * is in the same animation-frame domain as qwimage_pixels_decode_frame (0 is
+ * the default/first animation frame). `*out_delay_ms` is the frame delay in
+ * milliseconds: GIF GCE centiseconds x10, APNG fcTL delay_num/delay_den
+ * (integer division; denominator 0 means 100), WebP ANMF duration.
+ * `*out_loop_count` is the GIF NETSCAPE2.0/ANIMEXTS1.0 loop count, APNG
+ * num_plays or WebP loop count (0 means infinite when *out_has_loop is 1);
+ * WebP still images and single-image inputs return UNSUPPORTED. All three
+ * output pointers are required and are zeroed on failure. A non-animation or
+ * unsupported input returns QW_STATUS_ERR_UNSUPPORTED; an out-of-range frame
+ * or invalid argument returns QW_STATUS_ERR_INVALID_ARGUMENT.
+ */
+QwStatus qwimage_pixels_animation_timing(
+    const void *data, size_t size, size_t frame_index, uint32_t *out_delay_ms,
+    uint32_t *out_loop_count, int *out_has_loop);
+
+/*
  * Encode a borrowed QwImagePixels into a new owned byte buffer.
  *
  * Accepted input formats: QWIMAGE_PIXEL_GRAY8 and QWIMAGE_PIXEL_RGB24 for the
@@ -390,6 +410,25 @@ QwStatus qwimage_pixels_encode_ex(const QwImagePixels *image,
                                   QwImageEncodeFormat format,
                                   uint8_t **out_data, size_t *out_size,
                                   const QwImagePixelsEncodeOptions *options);
+
+/*
+ * Encode a multi-frame GIF89a animation. `frames` borrows `frame_count`
+ * GRAY8 or RGB24 QwImagePixels values; all frames must have the same positive
+ * dimensions and format (RGBA32 is rejected instead of dropping alpha).
+ * `delay_ms[i]` is rounded to the nearest 10 ms (GIF centisecond) and clamped
+ * to the 16-bit GIF field; `loop_count` is written to the NETSCAPE2.0 loop
+ * count (0 = infinite, 1..65535 accepted). Each frame is a full-canvas image
+ * with disposal 1 (do not dispose) and no transparency, using the fixed
+ * 256-entry GIF palette (GRAY8 identity, RGB24 3:3:2 cube).
+ * `frame_count` must be 1..65535. `out_data`/`out_size` must be non-NULL and
+ * are reset on every failure. The output buffer is freed with
+ * qwimage_pixels_buffer_release(). Invalid frames/arguments return
+ * INVALID_ARGUMENT; oversized dimensions/output return RESOURCE_LIMIT.
+ */
+QwStatus qwimage_pixels_encode_gif_animation(
+    const QwImagePixels *const *frames, const uint32_t *delay_ms,
+    size_t frame_count, uint32_t loop_count, uint8_t **out_data,
+    size_t *out_size);
 
 /* Release pixels returned by decode/decode_frame and reset the value to zero.
  * NULL is accepted; calling again on the reset value is safe. */

@@ -1,13 +1,14 @@
 /* GIF89a encoder.
  *
- * Single-frame still images with a global 256-entry color table:
+ * Still and animation frames use a global 256-entry color table:
  * - Gray8 inputs use the identity gray palette, so the round-trip is exact.
  * - RGB24 inputs use a fixed 3:3:2 color cube (256 colors) with bin centers.
  *
  * Pixel indices are compressed with the standard GIF variable-width LZW
  * variant (clear code 256, end code 257, 9..12 bit codes) and emitted in
- * length-prefixed sub-blocks. No transparency, animation, interlace or local
- * color tables are written.
+ * length-prefixed sub-blocks. No transparency, interlace or local color
+ * tables are written. qwimage_pixels_encode_gif_animation() emits full-canvas
+ * GRAY8/RGB24 frames with per-frame delays and a NETSCAPE2.0 loop count.
  */
 
 #include "quirewise/image/pixels.h"
@@ -30,6 +31,7 @@ typedef struct GifBuffer {
     size_t size;
     size_t capacity;
     int failed;
+    int limited;
 } GifBuffer;
 
 typedef struct GifBits {
@@ -48,6 +50,7 @@ static int gif_reserve(GifBuffer *buffer, size_t additional)
     if (buffer->size > GIF_OUTPUT_LIMIT ||
         additional > GIF_OUTPUT_LIMIT - buffer->size) {
         buffer->failed = 1;
+        buffer->limited = 1;
         return 0;
     }
     needed = buffer->size + additional;
@@ -62,6 +65,7 @@ static int gif_reserve(GifBuffer *buffer, size_t additional)
     }
     if (capacity < needed) {
         buffer->failed = 1;
+        buffer->limited = 1;
         return 0;
     }
     grown = (uint8_t *)realloc(buffer->data, capacity);
@@ -143,9 +147,13 @@ static void gif_palette(const QwImagePixels *image, uint8_t palette[768])
 
 static unsigned gif_index(const QwImagePixels *image, size_t pixel)
 {
-    if (image->format == QWIMAGE_PIXEL_GRAY8) return image->pixels[pixel];
+    size_t x = pixel % (size_t)image->width;
+    size_t y = pixel / (size_t)image->width;
+    if (image->format == QWIMAGE_PIXEL_GRAY8)
+        return image->pixels[y * image->stride + x];
     {
-        const uint8_t *source = image->pixels + pixel * 3u;
+        const uint8_t *source =
+            image->pixels + y * image->stride + x * 3u;
         return ((unsigned)(source[0] >> 5) << 5) |
                ((unsigned)(source[1] >> 5) << 2) |
                (unsigned)(source[2] >> 6);
@@ -277,5 +285,152 @@ out_of_memory:
     free(indices);
     free(output.data);
     free(compressed.data);
-    return (int)QW_STATUS_ERR_OUT_OF_MEMORY;
+    return (int)(output.limited || compressed.limited
+                     ? QW_STATUS_ERR_RESOURCE_LIMIT
+                     : QW_STATUS_ERR_OUT_OF_MEMORY);
+}
+
+static QwStatus gif_animation_frame_ok(const QwImagePixels *frame,
+                                       uint32_t width, uint32_t height,
+                                       QwImagePixelFormat format,
+                                       size_t *out_pixel_count)
+{
+    size_t channels;
+    size_t row_bytes;
+    if (frame == NULL || frame->pixels == NULL || frame->width != width ||
+        frame->height != height || frame->format != format)
+        return QW_STATUS_ERR_INVALID_ARGUMENT;
+    channels = format == QWIMAGE_PIXEL_GRAY8 ? 1u : 3u;
+    if ((size_t)width > SIZE_MAX / channels)
+        return QW_STATUS_ERR_INVALID_ARGUMENT;
+    row_bytes = (size_t)width * channels;
+    if (frame->stride < row_bytes ||
+        frame->stride > SIZE_MAX / (size_t)height)
+        return QW_STATUS_ERR_INVALID_ARGUMENT;
+    if (frame->size != frame->stride * (size_t)height)
+        return QW_STATUS_ERR_INVALID_ARGUMENT;
+    if (out_pixel_count != NULL)
+        *out_pixel_count = (size_t)width * (size_t)height;
+    return QW_STATUS_OK;
+}
+
+QwStatus qwimage_pixels_encode_gif_animation(
+    const QwImagePixels *const *frames, const uint32_t *delay_ms,
+    size_t frame_count, uint32_t loop_count, uint8_t **out_data,
+    size_t *out_size)
+{
+    uint8_t palette[768];
+    uint8_t *indices = NULL;
+    GifBuffer output;
+    GifBuffer compressed;
+    size_t pixel_count = 0u;
+    size_t frame_index;
+    size_t pixel;
+    size_t offset;
+    QwStatus status;
+
+    if (out_data == NULL || out_size == NULL)
+        return QW_STATUS_ERR_INVALID_ARGUMENT;
+    *out_data = NULL;
+    *out_size = 0u;
+    if (frames == NULL || delay_ms == NULL || frame_count == 0u ||
+        frame_count > 65535u || loop_count > 65535u)
+        return QW_STATUS_ERR_INVALID_ARGUMENT;
+    if (frames[0] == NULL ||
+        (frames[0]->format != QWIMAGE_PIXEL_GRAY8 &&
+         frames[0]->format != QWIMAGE_PIXEL_RGB24) ||
+        frames[0]->width == 0u || frames[0]->height == 0u)
+        return QW_STATUS_ERR_INVALID_ARGUMENT;
+    if (frames[0]->width > GIF_MAX_DIMENSION ||
+        frames[0]->height > GIF_MAX_DIMENSION)
+        return QW_STATUS_ERR_RESOURCE_LIMIT;
+    for (frame_index = 0u; frame_index < frame_count; frame_index++) {
+        status = gif_animation_frame_ok(
+            frames[frame_index], frames[0]->width, frames[0]->height,
+            frames[0]->format, &pixel_count);
+        if (status != QW_STATUS_OK) return status;
+    }
+    if (pixel_count == 0u || pixel_count > GIF_OUTPUT_LIMIT)
+        return QW_STATUS_ERR_RESOURCE_LIMIT;
+    indices = (uint8_t *)malloc(pixel_count);
+    if (indices == NULL) return QW_STATUS_ERR_OUT_OF_MEMORY;
+    gif_palette(frames[0], palette);
+    memset(&output, 0, sizeof(output));
+    memset(&compressed, 0, sizeof(compressed));
+    /* Header + logical screen descriptor + global color table. */
+    if (!gif_put_byte(&output, 'G') || !gif_put_byte(&output, 'I') ||
+        !gif_put_byte(&output, 'F') || !gif_put_byte(&output, '8') ||
+        !gif_put_byte(&output, '9') || !gif_put_byte(&output, 'a') ||
+        !gif_put_u16(&output, (uint32_t)frames[0]->width) ||
+        !gif_put_u16(&output, (uint32_t)frames[0]->height) ||
+        !gif_put_byte(&output, 0xf7u) /* GCT 256, 8-bit color */ ||
+        !gif_put_byte(&output, 0u) || !gif_put_byte(&output, 0u))
+        goto out_of_memory;
+    if (!gif_reserve(&output, sizeof(palette))) goto out_of_memory;
+    memcpy(output.data + output.size, palette, sizeof(palette));
+    output.size += sizeof(palette);
+    /* NETSCAPE2.0 loop count extension (0 = infinite). */
+    if (!gif_put_byte(&output, 0x21u) ||
+        !gif_put_byte(&output, 0xffu) || !gif_put_byte(&output, 0x0bu) ||
+        !gif_put_byte(&output, 'N') || !gif_put_byte(&output, 'E') ||
+        !gif_put_byte(&output, 'T') || !gif_put_byte(&output, 'S') ||
+        !gif_put_byte(&output, 'C') || !gif_put_byte(&output, 'A') ||
+        !gif_put_byte(&output, 'P') || !gif_put_byte(&output, 'E') ||
+        !gif_put_byte(&output, '2') || !gif_put_byte(&output, '.') ||
+        !gif_put_byte(&output, '0') || !gif_put_byte(&output, 3u) ||
+        !gif_put_byte(&output, 1u) ||
+        !gif_put_u16(&output, loop_count) ||
+        !gif_put_byte(&output, 0u))
+        goto out_of_memory;
+    for (frame_index = 0u; frame_index < frame_count; frame_index++) {
+        uint32_t delay_cs = delay_ms[frame_index] / 10u +
+                            ((delay_ms[frame_index] % 10u) >= 5u ? 1u : 0u);
+        const QwImagePixels *frame = frames[frame_index];
+        if (delay_cs > 65535u) delay_cs = 65535u;
+        for (pixel = 0u; pixel < pixel_count; pixel++)
+            indices[pixel] = (uint8_t)gif_index(frame, pixel);
+        /* Graphic Control Extension: disposal 1 (do not dispose), no
+         * transparency, delay in centiseconds. */
+        if (!gif_put_byte(&output, 0x21u) ||
+            !gif_put_byte(&output, 0xf9u) || !gif_put_byte(&output, 4u) ||
+            !gif_put_byte(&output, 0x04u) ||
+            !gif_put_u16(&output, delay_cs) ||
+            !gif_put_byte(&output, 0u) || !gif_put_byte(&output, 0u))
+            goto out_of_memory;
+        /* Image descriptor covering the whole canvas. */
+        if (!gif_put_byte(&output, 0x2cu) ||
+            !gif_put_u16(&output, 0u) || !gif_put_u16(&output, 0u) ||
+            !gif_put_u16(&output, (uint32_t)frame->width) ||
+            !gif_put_u16(&output, (uint32_t)frame->height) ||
+            !gif_put_byte(&output, 0u) || !gif_put_byte(&output, 8u))
+            goto out_of_memory;
+        compressed.size = 0u;
+        if (!gif_lzw_compress(indices, pixel_count, &compressed))
+            goto out_of_memory;
+        for (offset = 0u; offset < compressed.size; offset += 255u) {
+            size_t block = compressed.size - offset;
+            if (block > 255u) block = 255u;
+            if (!gif_put_byte(&output, (uint8_t)block) ||
+                !gif_reserve(&output, block))
+                goto out_of_memory;
+            memcpy(output.data + output.size, compressed.data + offset,
+                   block);
+            output.size += block;
+        }
+        if (!gif_put_byte(&output, 0u)) goto out_of_memory;
+    }
+    if (!gif_put_byte(&output, 0x3bu)) goto out_of_memory;
+    free(indices);
+    free(compressed.data);
+    *out_data = output.data;
+    *out_size = output.size;
+    return QW_STATUS_OK;
+
+out_of_memory:
+    free(indices);
+    free(output.data);
+    free(compressed.data);
+    return output.limited || compressed.limited
+               ? QW_STATUS_ERR_RESOURCE_LIMIT
+               : QW_STATUS_ERR_OUT_OF_MEMORY;
 }

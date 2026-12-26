@@ -214,6 +214,60 @@ QwStatus qwimage_pixels_frame_count(const void *data, size_t size,
     return qwimage_sequence_page_count(data, size, out_count);
 }
 
+QwStatus qwimage_pixels_animation_timing(
+    const void *data, size_t size, size_t frame_index, uint32_t *out_delay_ms,
+    uint32_t *out_loop_count, int *out_has_loop)
+{
+    size_t count = 0u;
+    int rc;
+    if (out_delay_ms) *out_delay_ms = 0u;
+    if (out_loop_count) *out_loop_count = 0u;
+    if (out_has_loop) *out_has_loop = 0;
+    if (!data || size == 0u || !out_delay_ms || !out_loop_count ||
+        !out_has_loop) {
+        return QW_STATUS_ERR_INVALID_ARGUMENT;
+    }
+    if (qwimage_gif_probe(data, size)) {
+        rc = qwimage_gif_frame_count((const uint8_t *)data, size, &count);
+        if (rc != QW_STATUS_OK) return (QwStatus)rc;
+        if (frame_index >= count) return QW_STATUS_ERR_INVALID_ARGUMENT;
+        return (QwStatus)qwimage_gif_timing((const uint8_t *)data, size,
+                                            frame_index, out_delay_ms,
+                                            out_loop_count, out_has_loop);
+    }
+    if (qwimage_apng_probe(data, size)) {
+        rc = qwimage_apng_frame_count((const uint8_t *)data, size, &count);
+        if (rc != QW_STATUS_OK) return (QwStatus)rc;
+        if (frame_index >= count) return QW_STATUS_ERR_INVALID_ARGUMENT;
+        return (QwStatus)qwimage_apng_timing((const uint8_t *)data, size,
+                                             frame_index, out_delay_ms,
+                                             out_loop_count, out_has_loop);
+    }
+    {
+        QwImageWebpAnimation *animation = NULL;
+        uint16_t loop_count = 0u;
+        uint32_t duration = 0u;
+        rc = qwimage_webp_animation_create_borrowed(data, size, &animation,
+                                                    &count);
+        if (rc != QW_STATUS_OK) return (QwStatus)rc;
+        if (frame_index >= count) {
+            qwimage_webp_animation_free(animation);
+            return QW_STATUS_ERR_INVALID_ARGUMENT;
+        }
+        rc = qwimage_webp_animation_frame_duration(animation, frame_index,
+                                                   &duration);
+        if (rc == QW_STATUS_OK) {
+            rc = qwimage_webp_animation_loop_count(animation, &loop_count);
+        }
+        qwimage_webp_animation_free(animation);
+        if (rc != QW_STATUS_OK) return (QwStatus)rc;
+        *out_delay_ms = duration;
+        *out_loop_count = (uint32_t)loop_count;
+        *out_has_loop = 1;
+        return QW_STATUS_OK;
+    }
+}
+
 static QwStatus pixels_decode_frame_impl(
     const void *data, size_t size, size_t frame_index,
     QwImagePixels *out_image, const QwImagePixelsDecodeOptions *options)

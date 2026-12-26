@@ -6,8 +6,8 @@
  * pixels.h, src/sequence/image_sequence.h and docs/format-families.md):
  *
  *   - TIFF: page index = IFD chain order; index 0 = default/first page;
- *   - GIF: animation frame index; index 0 = default image; frames are decoded
- *     independently against the screen background (no cross-frame compose);
+ *   - GIF: animation frame index; index 0 = default image; frames are
+ *     composed with disposal 2/3 (also covered by image_gif_compose_test);
  *   - DICOM: frame index (frame number order);
  *   - DCX: page index;
  *   - PSD/PSB: index 0 = composite, 1..layer_count = layers;
@@ -168,6 +168,7 @@ static void test_index_cases(void)
     static const IndexCase cases[] = {
         {"tiff_multipage_24x16.tif", 2u, 1u, 24u, 16u, 0},
         {"gif_frames_16x12.gif", 3u, 2u, 16u, 12u, 0},
+        {"gif_dispose_4x4.gif", 4u, 3u, 4u, 4u, 0},
         {"dcm_2frame_native_24x16.dcm", 2u, 1u, 24u, 16u, 0},
         {"dcx_2page_8x4.dcx", 2u, 1u, 8u, 4u, 0},
         {"apng_3frame_16x8.apng", 3u, 2u, 16u, 8u, 0},

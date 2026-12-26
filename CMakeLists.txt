@@ -461,6 +461,11 @@ if(BUILD_TESTING)
         tests/image_frame_index_test.c)
     target_compile_definitions(quirewise_image_frame_index_test PRIVATE
         QUIREWISE_IMAGE_FRAME_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data/formats")
+    qw_image_test(quirewise_image_gif_compose_test
+        tests/image_gif_compose_test.c)
+    target_compile_definitions(quirewise_image_gif_compose_test PRIVATE
+        QUIREWISE_IMAGE_GIF_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data/formats"
+        QUIREWISE_IMAGE_WEBP_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data/webp")
 
     qw_image_test(quirewise_image_heif_integration_test
         tests/image_heif_integration_test.c)

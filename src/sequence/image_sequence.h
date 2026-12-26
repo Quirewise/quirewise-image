@@ -19,8 +19,11 @@
  *   - WebP animation: display-order frame 0..frame_count-1. Animated WebP has
  *     no separate default still image; the still decode verb keeps returning
  *     UNSUPPORTED so no frame is silently dropped.
- *   - GIF: animation frame index; frames are decoded independently against
- *     the screen background (no cross-frame composition).
+ *   - GIF: animation frame index; frames are composed on the logical screen
+ *     canvas with partial-frame offsets, transparency and disposal 2/3
+ *     (see qwimage_gif_decode_frame / pixels.h); GIF frame delay and loop
+ *     count, APNG delay/num_plays and WebP duration/loop are available
+ *     through qwimage_pixels_animation_timing.
  *   - TIFF: page index = IFD chain order.
  *   - DICOM: frame index (DICOM frame number order).
  *   - DCX: page index.

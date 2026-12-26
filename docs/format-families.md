@@ -47,7 +47,7 @@ same index domains as the provider:
 | multi-page TIFF | first IFD (page 0) | IFD chain order | `INVALID_ARGUMENT` |
 | DICOM | frame 0 | frame number | `INVALID_ARGUMENT` |
 | DCX | page 0 | page number | `INVALID_ARGUMENT` |
-| GIF | animation frame 0 (default image) | frame index; frames decoded independently against the screen background | `INVALID_ARGUMENT` |
+| GIF | animation frame 0 (default image) | frame index; composed screen canvas (partial frames/transparency/disposal) | `INVALID_ARGUMENT` |
 | APNG | animation frame 0; the static default image when the first fcTL follows IDAT | frame index; composed canvas | `INVALID_ARGUMENT` |
 | animated WebP | first displayed frame (no separate default image) | display-order frame index; composed canvas | `INVALID_ARGUMENT` |
 | PSD/PSB | composite | layer `index-1` | `INVALID_ARGUMENT` |
@@ -170,10 +170,14 @@ statement continues to exclude them from the 62 readable formats.
   page-count/per-page error propagation (no silent frame drop); documented
   TIFF/GIF/DICOM/DCX/PSD/APNG/WebP index semantics with regression tests
   (`image_apng_compose_test`, `image_webp_animation_provider_test`,
-  `image_frame_index_test`).
-- GIF cross-frame composition/disposal (partial frames, disposal methods) is
-  still not implemented: GIF frames remain independent screen decodes. It is
-  tracked as extension backlog; no current requirement depends on it.
+  `image_frame_index_test`, `image_gif_compose_test`). GIF frames are composed
+  onto the logical screen canvas with partial-frame offsets, transparency and
+  disposal 2 (restore background)/3 (restore previous); 0/1 leave the canvas
+  unchanged. Per-frame GIF delay (GCE centiseconds ×10 to ms) and loop count
+  (NETSCAPE2.0/ANIMEXTS1.0, `loop_count=0` infinite with `has_loop=1`) are
+  available through `qwimage_pixels_animation_timing()`; absent loop extension
+  reports `has_loop=0`. The same query returns APNG fcTL delay/num_plays and
+  WebP per-frame duration/loop count.
 - Animated WebP frame durations/loop/background are available through the
   WebP-package sequence hooks but are not yet represented in the Core document
   IR; exposing them in IR/serialization is a Core ABI question.

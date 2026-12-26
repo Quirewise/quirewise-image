@@ -421,6 +421,14 @@ gradients). No third-party imagery.
 ImageMagick 7.1.2 three-frame GIF animation (red, green and blue 16x12
 frames). No third-party imagery.
 
+## `formats/gif_dispose_4x4.gif`
+
+Four-frame GIF89a animation generated locally with Pillow 12.3.0 for the GIF
+disposal/composition regression (`image_gif_compose_test`): a red 4x4
+background, a blue 2x2 frame with disposal=2 (restore background), a green
+2x2 frame with disposal=3 (restore previous), and a yellow single-pixel
+frame; transparency index 0. No third-party imagery.
+
 ## `formats/dcm_offsets_*`
 
 The ImageMagick two-frame encapsulated JPEG DICOM rebuilt with a filled
@@ -639,7 +647,7 @@ added.
 ## `heif/` (HEIF migration corpus)
 
 Copied read-only from `quirewise-heif` commit
-`7a23bfb3e8c461de7578114cd779f9df4f799bde` (MIT; fixtures synthetic or CC0,
+`7a23bfb3e8c461de7578114cd779f9df4f799bde` (Apache-2.0; fixtures synthetic or CC0,
 see that repository's `tests/data/SOURCES.md` and `THIRD_PARTY_NOTICES.md`).
 The complete SHA-256 manifest is `heif/SHA256SUMS` (paths relative to
 `tests/data/heif/`; verify with `sha256sum -c` from that directory or
