@@ -314,9 +314,12 @@ static void test_info_fixtures(void)
         memset(&i, 0, sizeof(i));
         CHECK(qwimage_pixels_info(d, n, &i) == QW_STATUS_OK,
               "bmp info status");
-        CHECK(i.detect == QWIMAGE_DETECT_KNOWN_UNSUPPORTED &&
-                  strcmp(i.format, "bmp") == 0,
-              "registered but non-browse format is known-unsupported");
+        /* M7: BMP has a browse/stream description; RLE4 is decoded by the
+         * full BMP decoder and reported as a supported browse format. */
+        CHECK(i.detect == QWIMAGE_DETECT_SUPPORTED &&
+                  strcmp(i.format, "bmp") == 0 && i.width == 8u &&
+                  i.height == 2u,
+              "bmp RLE4 is a supported browse format");
         free(d);
     }
 }

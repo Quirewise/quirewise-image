@@ -10,6 +10,7 @@
 #include "image_internal.h"
 #include "image_pixel_adapter.h"
 
+
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -334,6 +335,17 @@ QwStatus qwimage_pixels_decode_thumbnail_stats(
     memset(&img, 0, sizeof(img));
     qwimage_pixels_decode_options_init(&decopts);
     decopts.max_decoded_bytes = options->max_decoded_bytes;
+    /* M7 browse fallback: a caller that sets a decoded-byte budget (for
+     * example the view's total native budget) must not be capped by the M6
+     * edit-oriented max_pixels default.  Express the byte budget as a pixel
+     * cap (4 bytes per RGBA pixel, the conservative case).  Explicit
+     * max_decoded_bytes=0 keeps the historical default. */
+    if (options->max_decoded_bytes != 0u) {
+        uint64_t cap = (uint64_t)options->max_decoded_bytes / 4u;
+        if (cap == 0u) cap = 1u;
+        decopts.max_pixels = cap > (uint64_t)SIZE_MAX ? SIZE_MAX
+                                                      : (size_t)cap;
+    }
     decopts.cancel = options->cancel;
     decopts.cancel_context = options->cancel_context;
     if (options->frame_index == QWIMAGE_PIXELS_DEFAULT_FRAME) {
@@ -541,6 +553,16 @@ static QwStatus region_core(const uint8_t *data, size_t size,
     decopts.max_width = request->max_dimension;
     decopts.max_height = request->max_dimension;
     decopts.max_pixels = request->max_pixels;
+    /* M7 browse fallback: derive a pixel cap from an explicit decoded-byte
+     * budget when the caller did not set max_pixels, so large interlaced /
+     * non-streamable samples are bounded by the session budget rather than
+     * the M6 edit default. */
+    if (request->max_pixels == 0u && request->max_decoded_bytes != 0u) {
+        uint64_t cap = (uint64_t)request->max_decoded_bytes / 4u;
+        if (cap == 0u) cap = 1u;
+        decopts.max_pixels = cap > (uint64_t)SIZE_MAX ? SIZE_MAX
+                                                      : (size_t)cap;
+    }
     decopts.max_decoded_bytes = request->max_decoded_bytes;
     decopts.cancel = request->cancel;
     decopts.cancel_context = request->cancel_context;
@@ -683,5 +705,52 @@ QwStatus qwimage_pixels_decode_region_from(
         out_stats->flags |= QWIMAGE_PIXELS_STATS_INPUT_EXACT;
     }
     free(buf);
+    return st;
+}
+
+/* ---------------------------------------------------- streaming region --- */
+
+void qwimage_pixels_stream_request_init(QwImagePixelsStreamRequest *request)
+{
+    if (!request) return;
+    memset(request, 0, sizeof(*request));
+    request->struct_size = sizeof(*request);
+    request->frame_index = QWIMAGE_PIXELS_DEFAULT_FRAME;
+    request->orientation = QWIMAGE_ORIENTATION_POLICY_RAW;
+    request->sampling = QWIMAGE_SAMPLE_NEAREST;
+}
+
+/* Compatibility entry: stateless streaming decode.  It creates a short-lived
+ * session (so a PNG call still parses the header and builds a local index),
+ * decodes once and releases it.  Persistent callers should hold a
+ * QwImagePixelsStreamSession so the checkpoint index is reused across calls;
+ * see image_stream.c. */
+QwStatus qwimage_pixels_decode_stream_from(
+    QwImagePixelsReader *reader, const QwImagePixelsStreamRequest *request,
+    QwImagePixels *out_image, QwImagePixelsStreamInfo *out_info,
+    QwImagePixelsStats *out_stats)
+{
+    QwImagePixelsStreamSession *session = NULL;
+    QwStatus st;
+
+    if (out_image) memset(out_image, 0, sizeof(*out_image));
+    if (out_info) {
+        memset(out_info, 0, sizeof(*out_info));
+        out_info->struct_size = sizeof(*out_info);
+    }
+    if (out_stats) {
+        memset(out_stats, 0, sizeof(*out_stats));
+        out_stats->struct_size = sizeof(*out_stats);
+    }
+    if (reader == NULL || request == NULL || out_image == NULL) {
+        return QW_STATUS_ERR_INVALID_ARGUMENT;
+    }
+    st = qwimage_pixels_stream_session_create(reader, &session);
+    if (st != QW_STATUS_OK) {
+        return st;
+    }
+    st = qwimage_pixels_stream_session_decode(session, request, out_image,
+                                              out_info, out_stats);
+    qwimage_pixels_stream_session_release(session);
     return st;
 }

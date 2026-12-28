@@ -57,6 +57,26 @@ static int apng_frame_rect(const uint8_t *d, size_t n, size_t index,
     return 0;
 }
 
+/* TIFF reader adapter for positional page info (keeps Image reader counters). */
+static QwStatus finfo_tiff_read(void *context, uint64_t offset, uint8_t *dst,
+                                size_t len, size_t *got)
+{
+    QwImagePixelsReader *reader = (QwImagePixelsReader *)context;
+    size_t g = 0u;
+    QwStatus st;
+    *got = 0u;
+    if (offset > reader->size || (uint64_t)len > reader->size - offset) {
+        return QW_STATUS_ERR_FORMAT;
+    }
+    reader->bytes_requested += (uint64_t)len;
+    st = reader->read_at(reader->context, offset, dst, len, &g);
+    if (st != QW_STATUS_OK) return st;
+    if (g > len) return QW_STATUS_ERR_IO;
+    reader->bytes_read += (uint64_t)g;
+    *got = g;
+    return QW_STATUS_OK;
+}
+
 /* GIF frame rectangle (Image descriptor) for `index`; 0 when unavailable. */
 static int gif_frame_rect(const uint8_t *d, size_t n, size_t index,
                           uint32_t *out_x, uint32_t *out_y, uint32_t *out_w,
@@ -251,9 +271,65 @@ QwStatus qwimage_pixels_frame_info_from(QwImagePixelsReader *reader,
 {
     uint8_t *buf = NULL;
     size_t size = 0u;
+    QwImagePixelsInfo info;
     QwStatus st;
-    if (!out_info) return QW_STATUS_ERR_INVALID_ARGUMENT;
+    int is_default;
+    if (!out_info || !reader) return QW_STATUS_ERR_INVALID_ARGUMENT;
     frame_info_reset(out_info);
+    is_default = frame_index == (size_t)QWIMAGE_PIXELS_DEFAULT_FRAME;
+    /* M7: resolve the format and geometry positionally first.  TIFF/BigTIFF
+     * page facts come from the IFD through the TIFF package's positional
+     * page-info API; static PNG/JPEG/BMP need only the bounded header parse.
+     * Only formats whose frame rectangles/timings require scanning the
+     * container (animated PNG/GIF/WebP) fall back to the whole-buffer path. */
+    st = qwimage_pixels_info_from(reader, &info);
+    if (st != QW_STATUS_OK) return st;
+    if (info.detect == QWIMAGE_DETECT_UNKNOWN ||
+        info.detect == QWIMAGE_DETECT_KNOWN_UNSUPPORTED) {
+        return QW_STATUS_ERR_UNSUPPORTED;
+    }
+    if (info.detect != QWIMAGE_DETECT_SUPPORTED) {
+        return QW_STATUS_ERR_FORMAT;
+    }
+    if (!is_default && (uint64_t)frame_index >= info.frame_count) {
+        return QW_STATUS_ERR_INVALID_ARGUMENT;
+    }
+    if (strcmp(info.format, "tiff") == 0) {
+        QwTiffReader tr;
+        QwTiffPageInfo page;
+        size_t index = is_default ? 0u : frame_index;
+        memset(&tr, 0, sizeof(tr));
+        tr.struct_size = sizeof(tr);
+        tr.context = reader;
+        tr.size = reader->size;
+        tr.read_at = finfo_tiff_read;
+        memset(&page, 0, sizeof(page));
+        st = qwtiff_page_info_from(&tr, index, &page);
+        if (st != QW_STATUS_OK) return QW_STATUS_ERR_FORMAT;
+        out_info->kind = (uint32_t)QWIMAGE_FRAME_PAGE;
+        out_info->width = page.output_width;
+        out_info->height = page.output_height;
+        out_info->stored_width = page.width;
+        out_info->stored_height = page.height;
+        out_info->rect_width = page.output_width;
+        out_info->rect_height = page.output_height;
+        out_info->has_loop = 0u;
+        out_info->loop_count = 0u;
+        return QW_STATUS_OK;
+    }
+    if (strcmp(info.format, "jpg") == 0 || strcmp(info.format, "bmp") == 0 ||
+        (strcmp(info.format, "png") == 0 && info.frame_count == 1u)) {
+        out_info->kind = (uint32_t)QWIMAGE_FRAME_DEFAULT;
+        out_info->width = info.display_width;
+        out_info->height = info.display_height;
+        out_info->stored_width = info.width;
+        out_info->stored_height = info.height;
+        out_info->rect_width = info.display_width;
+        out_info->rect_height = info.display_height;
+        out_info->loop_count = info.loop_count;
+        out_info->has_loop = info.has_loop;
+        return QW_STATUS_OK;
+    }
     st = qwimage_pixels_reader_read_all(reader, &buf, &size);
     if (st != QW_STATUS_OK) return st;
     st = qwimage_pixels_frame_info(buf, size, frame_index, out_info);

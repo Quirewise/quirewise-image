@@ -425,11 +425,14 @@ static int test_crafted_samples(void)
           image.pixels[2] == 100u && image.pixels[3] == 128u);
     qwimage_pixels_release(&image);
 
-    /* Associated alpha (ExtraSamples=1): (100*128 + 255*127 + 127)/255 = 177. */
+    /* Associated alpha (ExtraSamples=1): M7 de-premultiplies instead of
+     * compositing over white.  Stored gray 100 with alpha 128 becomes straight
+     * colour floor((2*100*255 + 128) / (2*128)) = 199, alpha 128, RGBA32. */
     spec.extra_samples = 1u;
     CHECK(t_decode_crafted(&spec, &image) == QW_STATUS_OK);
-    CHECK(image.format == QWIMAGE_PIXEL_GRAY8 && image.size == 1u);
-    CHECK(image.pixels[0] == 177u);
+    CHECK(image.format == QWIMAGE_PIXEL_RGBA32 && image.size == 4u);
+    CHECK(image.pixels[0] == 199u && image.pixels[1] == 199u &&
+          image.pixels[2] == 199u && image.pixels[3] == 128u);
     qwimage_pixels_release(&image);
 
     /* Big-endian 16-bit RGB: 0x1000, 0x8000, 0xFFFF -> 16, 128, 255. */
