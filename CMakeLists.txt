@@ -432,6 +432,16 @@ if(BUILD_TESTING)
     target_compile_definitions(quirewise_image_public_api_test PRIVATE
         QUIREWISE_IMAGE_PIXELS_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data/formats"
         QUIREWISE_IMAGE_JP2_FIXTURE_DIR="${_qw_image_jp2_data}")
+    qw_image_test(quirewise_image_browse_test
+        tests/image_browse_test.c)
+    target_compile_definitions(quirewise_image_browse_test PRIVATE
+        QUIREWISE_IMAGE_BROWSE_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data/formats"
+        QUIREWISE_IMAGE_BROWSE_WEBP_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data/webp")
+    qw_image_test(quirewise_image_region_test
+        tests/image_region_test.c)
+    target_compile_definitions(quirewise_image_region_test PRIVATE
+        QUIREWISE_IMAGE_REGION_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data/formats"
+        QUIREWISE_IMAGE_REGION_WEBP_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data/webp")
     qw_image_test(quirewise_image_png_unification_test
         tests/image_png_unification_test.c)
     target_compile_definitions(quirewise_image_png_unification_test PRIVATE

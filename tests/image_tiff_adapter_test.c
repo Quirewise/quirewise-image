@@ -405,7 +405,8 @@ static int test_crafted_samples(void)
     TiffSpec spec;
     QwImagePixels image;
 
-    /* 8-bit gray + unassociated alpha: legacy Image formula color+(255-a). */
+    /* 8-bit gray + unassociated (straight) alpha: RGBA32 straight, no
+     * composite over white. */
     memset(&spec, 0, sizeof(spec));
     spec.width = 1u;
     spec.height = 1u;
@@ -418,9 +419,10 @@ static int test_crafted_samples(void)
     spec.strip = alpha_payload;
     spec.strip_len = sizeof(alpha_payload);
     CHECK(t_decode_crafted(&spec, &image) == QW_STATUS_OK);
-    CHECK(image.width == 1u && image.height == 1u && image.size == 1u);
-    CHECK(image.format == QWIMAGE_PIXEL_GRAY8);
-    CHECK(image.pixels[0] == 227u);
+    CHECK(image.width == 1u && image.height == 1u && image.size == 4u);
+    CHECK(image.format == QWIMAGE_PIXEL_RGBA32);
+    CHECK(image.pixels[0] == 100u && image.pixels[1] == 100u &&
+          image.pixels[2] == 100u && image.pixels[3] == 128u);
     qwimage_pixels_release(&image);
 
     /* Associated alpha (ExtraSamples=1): (100*128 + 255*127 + 127)/255 = 177. */

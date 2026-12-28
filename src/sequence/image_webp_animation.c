@@ -249,6 +249,10 @@ static int webp_animation_snapshot(QwImageWebpAnimation *animation,
         qwwebp_free(pixels);
         return image_webp_status(status);
     }
+    if (qwimage_decode_cancel_poll()) {
+        qwwebp_free(pixels);
+        return QW_STATUS_ERR_CANCELLED;
+    }
     if (pixels == NULL || width == 0u || height == 0u ||
         (size_t)width > SIZE_MAX / channels ||
         (size_t)height > (SIZE_MAX / channels) / (size_t)width) {
@@ -303,11 +307,24 @@ int qwimage_webp_animation_frame_page(const void *data, size_t size,
         qwimage_webp_animation_free(animation);
         return QW_STATUS_ERR_INVALID_ARGUMENT;
     }
+    if (qwimage_decode_cancel_poll()) {
+        qwimage_webp_animation_free(animation);
+        return QW_STATUS_ERR_CANCELLED;
+    }
     memset(&rgba, 0, sizeof(rgba));
     rc = qwimage_webp_animation_read_rgba(animation, index, &rgba);
     qwimage_webp_animation_free(animation);
     if (rc != QW_STATUS_OK) {
         return rc;
+    }
+    if (qwimage_decode_cancel_poll()) {
+        qwimage_release_page(&rgba);
+        return QW_STATUS_ERR_CANCELLED;
+    }
+    {
+        size_t composed_index;
+        for (composed_index = 0u; composed_index <= index; ++composed_index)
+            qwimage_decode_accounting_composed();
     }
     if (rgba.kind != QW_PAGE_IMAGE_RGBA32 || rgba.data == NULL ||
         rgba.width == 0u || rgba.height == 0u ||
@@ -317,6 +334,11 @@ int qwimage_webp_animation_frame_page(const void *data, size_t size,
     }
     pixel_count = (size_t)rgba.width * (size_t)rgba.height;
     for (position = 0u; position < pixel_count; ++position) {
+        if ((position & 0xffffu) == 0u && position != 0u &&
+            qwimage_decode_cancel_poll()) {
+            qwimage_release_page(&rgba);
+            return QW_STATUS_ERR_CANCELLED;
+        }
         if (rgba.data[position * 4u + 3u] != 255u) {
             opaque = 0;
             break;
@@ -329,6 +351,12 @@ int qwimage_webp_animation_frame_page(const void *data, size_t size,
             return QW_STATUS_ERR_OUT_OF_MEMORY;
         }
         for (position = 0u; position < pixel_count; ++position) {
+            if ((position & 0xffffu) == 0u && position != 0u &&
+                qwimage_decode_cancel_poll()) {
+                free(rgb);
+                qwimage_release_page(&rgba);
+                return QW_STATUS_ERR_CANCELLED;
+            }
             rgb[position * 3u] = rgba.data[position * 4u];
             rgb[position * 3u + 1u] = rgba.data[position * 4u + 1u];
             rgb[position * 3u + 2u] = rgba.data[position * 4u + 2u];
