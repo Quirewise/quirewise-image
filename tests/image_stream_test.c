@@ -128,7 +128,6 @@ static uint8_t *make_png(uint32_t w, uint32_t h, int mode, size_t *out_size)
     uint8_t *rgb = (uint8_t *)malloc((size_t)w * h * 3u);
     uint8_t *z = (uint8_t *)malloc((size_t)w * h * 3u + 4096u);
     uint8_t *png = (uint8_t *)malloc(cap);
-    const uint8_t *pix = NULL;
     Buf b;
     if (rgb == NULL || z == NULL || png == NULL) {
         free(rgb); free(z); free(png);
