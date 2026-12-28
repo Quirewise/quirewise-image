@@ -498,3 +498,17 @@ at the page size with nearest-neighbour upscaling and bilinear downscaling,
 honouring the page rotation (text is not drawn).
 
 Part of the Quirewise 16-package source tree. See the workspace README for the full build and release instructions.
+
+## Streaming regions (M7)
+
+For viewing large images without a full-frame buffer, `pixels.h` provides a
+positional streaming API with a non-allocating cost plan and a reusable
+session: `qwimage_pixels_stream_plan_from()`,
+`qwimage_pixels_stream_session_create()/decode()/release()` and the
+stateless `qwimage_pixels_decode_stream_from()`.  Native paths cover PNG
+(checkpointed sequential scan), JPEG baseline (package MCU-row scan), BMP
+24/32-bit `BI_RGB` (direct row seek) and TIFF/BigTIFF strips/tiles; other
+layouts return an explicit fallback instead of a silent full decode.
+Cost fields, sampling/tie rules, budgets, cancellation, alpha semantics and
+limits (no ICC/gamma transform; interlaced/animated PNG fallback; JPEG
+progressive pending) are specified in [docs/streaming.md](docs/streaming.md).

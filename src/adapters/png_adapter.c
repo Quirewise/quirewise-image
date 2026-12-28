@@ -17,6 +17,7 @@
  */
 
 #include "adapters.h"
+#include "image_internal.h"
 
 #include "quirewise/png/png.h"
 
@@ -64,9 +65,32 @@ int qwimage_png_decode_page(const void *data, size_t size,
     }
     memset(out_page, 0, sizeof(*out_page));
     memset(&decoded, 0, sizeof(decoded));
-    /* qwpng_decode enforces the same default limits as Image (32768 per
-     * dimension, 20,000,000 pixels) and validates every chunk CRC. */
-    status = qwpng_decode((const uint8_t *)data, size, &decoded);
+    /* Apply the caller's decoded budget when Image pushed one (M7 browse
+     * fallback: the session budget, not the codec's edit-oriented default).
+     * Otherwise keep the historical qwpng_decode defaults. */
+    {
+        size_t max_w = 0u, max_h = 0u, max_pixels = 0u, max_bytes = 0u;
+        if (qwimage_decode_budget_get(&max_w, &max_h, &max_pixels,
+                                      &max_bytes)) {
+            QwPngDecodeLimits limits;
+            qwpng_decode_limits_init(&limits);
+            if (max_w != 0u) {
+                limits.max_width = max_w > UINT32_MAX ? UINT32_MAX
+                                                      : (uint32_t)max_w;
+            }
+            if (max_h != 0u) {
+                limits.max_height = max_h > UINT32_MAX ? UINT32_MAX
+                                                       : (uint32_t)max_h;
+            }
+            limits.max_pixels = max_pixels;
+            limits.max_decoded_bytes = max_bytes;
+            limits.max_inflated_bytes = 0u; /* derived from max_decoded_bytes */
+            status = qwpng_decode_ex((const uint8_t *)data, size, &decoded,
+                                     &limits);
+        } else {
+            status = qwpng_decode((const uint8_t *)data, size, &decoded);
+        }
+    }
     if (status != QW_STATUS_OK) {
         return (int)status;
     }

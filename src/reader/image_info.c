@@ -28,11 +28,22 @@
 
 #define QWINFO_PNG_SIG  "\x89PNG\r\n\x1A\n"
 #define QWINFO_IO_CHUNK ((uint64_t)1u << 20)
+/* Small sources are read whole so existing corruption/EOF-short validation
+ * is preserved exactly.  Larger sources are parsed positionally with a
+ * bounded prefix (below); static PNG stops at the first IDAT. */
+#define QWINFO_FULL_READ_LIMIT ((uint64_t)256u * 1024u)
+#define QWINFO_TIFF_PREFIX_LIMIT ((uint64_t)1024u * 1024u)
 
 static uint32_t info_be32(const uint8_t *p)
 {
     return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) |
            ((uint32_t)p[2] << 8) | (uint32_t)p[3];
+}
+
+static uint32_t info_le32(const uint8_t *p)
+{
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) |
+           ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
 }
 
 static uint32_t info_be16(const uint8_t *p)
@@ -59,7 +70,8 @@ enum {
     INFO_TAG_JPEG,
     INFO_TAG_GIF,
     INFO_TAG_WEBP,
-    INFO_TAG_TIFF
+    INFO_TAG_TIFF,
+    INFO_TAG_BMP
 };
 
 static int info_prefix_tag(const uint8_t *d, size_t n)
@@ -69,6 +81,7 @@ static int info_prefix_tag(const uint8_t *d, size_t n)
     if (n >= 4u && memcmp(d, "GIF8", 4u) == 0) return INFO_TAG_GIF;
     if (n >= 12u && memcmp(d, "RIFF", 4u) == 0 &&
         memcmp(d + 8u, "WEBP", 4u) == 0) return INFO_TAG_WEBP;
+    if (n >= 2u && d[0] == 'B' && d[1] == 'M') return INFO_TAG_BMP;
     if (n >= 4u &&
         ((d[0] == 'I' && d[1] == 'I' && d[2] == 42u && d[3] == 0u) ||
          (d[0] == 'M' && d[1] == 'M' && d[2] == 0u && d[3] == 42u) ||
@@ -260,6 +273,33 @@ static uint32_t info_exif_orientation(const uint8_t *exif, size_t n)
     return 0u;
 }
 
+static void info_fill_jpeg(QwImagePixelsInfo *info, uint32_t width,
+                           uint32_t height, uint32_t orientation,
+                           unsigned precision, unsigned comps, int detect)
+{
+    info->detect = detect;
+    info->width = width;
+    info->height = height;
+    info->orientation = orientation;
+    info->orientation_applied = 0u;
+    info->display_width = (orientation >= 5u && orientation <= 8u) ? height
+                                                                   : width;
+    info->display_height = (orientation >= 5u && orientation <= 8u) ? width
+                                                                    : height;
+    info->bit_depth = (uint8_t)precision;
+    info->channels = (uint8_t)comps;
+    info->out_format = comps == 1u ? (uint8_t)QWIMAGE_PIXEL_GRAY8
+                                   : (uint8_t)QWIMAGE_PIXEL_RGB24;
+    info->alpha = (uint8_t)QWIMAGE_ALPHA_NONE;
+    info->alpha_preserved = 1u;
+    info->sequence_kind = (uint8_t)QWIMAGE_SEQUENCE_SINGLE;
+    info->default_role = (uint8_t)QWIMAGE_DEFAULT_ONLY;
+    info->frame_count = 1u;
+    info->operations = QWIMAGE_PIXELS_OP_DECODE | QWIMAGE_PIXELS_OP_REDUCED_SCALE;
+    if (orientation >= 2u) info->operations |= QWIMAGE_PIXELS_OP_ORIENTATION;
+    if (detect == QWIMAGE_DETECT_KNOWN_UNSUPPORTED) info->operations = 0u;
+}
+
 static void info_jpeg(const uint8_t *d, size_t n, QwImagePixelsInfo *info)
 {
     size_t pos = 2u;
@@ -315,28 +355,10 @@ static void info_jpeg(const uint8_t *d, size_t n, QwImagePixelsInfo *info)
         info->detect = QWIMAGE_DETECT_CORRUPT;
         return;
     }
-    info->detect = parsed == QW_STATUS_ERR_UNSUPPORTED
+    info_fill_jpeg(info, width, height, orientation, precision, comps,
+                   parsed == QW_STATUS_ERR_UNSUPPORTED
                        ? QWIMAGE_DETECT_KNOWN_UNSUPPORTED
-                       : QWIMAGE_DETECT_SUPPORTED;
-    info->width = width;
-    info->height = height;
-    info->orientation = orientation;
-    info->orientation_applied = 0u;
-    info->display_width = (orientation >= 5u && orientation <= 8u) ? height : width;
-    info->display_height = (orientation >= 5u && orientation <= 8u) ? width : height;
-    info->bit_depth = (uint8_t)precision;
-    info->channels = (uint8_t)comps;
-    info->out_format = comps == 1u ? (uint8_t)QWIMAGE_PIXEL_GRAY8
-                                   : (uint8_t)QWIMAGE_PIXEL_RGB24;
-    info->alpha = (uint8_t)QWIMAGE_ALPHA_NONE;
-    info->alpha_preserved = 1u;
-    info->sequence_kind = (uint8_t)QWIMAGE_SEQUENCE_SINGLE;
-    info->default_role = (uint8_t)QWIMAGE_DEFAULT_ONLY;
-    info->frame_count = 1u;
-    info->operations = QWIMAGE_PIXELS_OP_DECODE | QWIMAGE_PIXELS_OP_REDUCED_SCALE;
-    if (orientation >= 2u) info->operations |= QWIMAGE_PIXELS_OP_ORIENTATION;
-    if (info->detect == QWIMAGE_DETECT_KNOWN_UNSUPPORTED)
-        info->operations = 0u;
+                       : QWIMAGE_DETECT_SUPPORTED);
 }
 
 /* ---------------------------------------------------------------- GIF ----- */
@@ -532,10 +554,10 @@ static void info_tiff(const uint8_t *d, size_t n, QwImagePixelsInfo *info)
             info->alpha = any_associated
                           ? (uint8_t)QWIMAGE_ALPHA_ASSOCIATED
                           : (uint8_t)QWIMAGE_ALPHA_STRAIGHT;
-            /* Unassociated (ExtraSamples=2) alpha is straight RGBA32 now.
-             * Associated (ExtraSamples=1) alpha still composites over white,
-             * so a source with any such page reports alpha as not preserved. */
-            info->alpha_preserved = any_associated ? 0u : 1u;
+            /* M7: ExtraSamples=1 is de-premultiplied to straight RGBA32 and
+             * ExtraSamples=2 is straight; both preserve the alpha channel.
+             * The source alpha association is still reported for callers. */
+            info->alpha_preserved = 1u;
         } else {
             info->alpha = (uint8_t)QWIMAGE_ALPHA_NONE;
             info->alpha_preserved = 1u;
@@ -550,6 +572,150 @@ static void info_tiff(const uint8_t *d, size_t n, QwImagePixelsInfo *info)
     if (page.orientation >= 2u) info->operations |= QWIMAGE_PIXELS_OP_ORIENTATION;
     info->detect = page.decode_supported ? QWIMAGE_DETECT_SUPPORTED
                                          : QWIMAGE_DETECT_KNOWN_UNSUPPORTED;
+}
+
+/* ---------------------------------------------------------------- BMP ----- */
+
+typedef struct InfoBmpHeader {
+    uint32_t width;
+    uint32_t height;
+    uint32_t bit_count;
+    uint32_t compression;
+    int top_down;
+    int supported;
+} InfoBmpHeader;
+
+/* Parses a BMP/DIB header from a bounded prefix.  The header is at most 54
+ * bytes (OS/2 2.x: 26); large files are not read whole.  Pixel payload
+ * validity is checked against the declared total size for uncompressed
+ * layouts; compressed payloads are validated by decoding. */
+static int info_bmp_header(const uint8_t *d, size_t n, uint64_t total_size,
+                           InfoBmpHeader *h)
+{
+    uint32_t dib_size, compression = 0u, pixel_offset;
+    uint16_t planes;
+    uint64_t row_bits, row_stride, pixel_bytes;
+    int top_down = 0;
+
+    memset(h, 0, sizeof(*h));
+    if (d == NULL || n < 26u || d[0] != 'B' || d[1] != 'M') {
+        return 0;
+    }
+    pixel_offset = info_le32(d + 10u);
+    dib_size = info_le32(d + 14u);
+    if (dib_size == 12u) {
+        h->width = info_le16(d + 18u);
+        h->height = info_le16(d + 20u);
+        planes = (uint16_t)info_le16(d + 22u);
+        h->bit_count = info_le16(d + 24u);
+        if (h->bit_count != 1u && h->bit_count != 4u &&
+            h->bit_count != 8u && h->bit_count != 24u) {
+            h->supported = 0;
+        }
+    } else {
+        int32_t ws, hs;
+        if (n < 54u) {
+            return 0;
+        }
+        if (dib_size != 40u && dib_size != 52u && dib_size != 56u &&
+            dib_size != 108u && dib_size != 124u) {
+            return 0;
+        }
+        ws = (int32_t)info_le32(d + 18u);
+        hs = (int32_t)info_le32(d + 22u);
+        planes = (uint16_t)info_le16(d + 26u);
+        h->bit_count = info_le16(d + 28u);
+        compression = info_le32(d + 30u);
+        if (ws <= 0 || hs == 0 || hs == INT32_MIN) {
+            return 0;
+        }
+        h->width = (uint32_t)ws;
+        top_down = hs < 0;
+        h->height = (uint32_t)(hs < 0 ? -(int64_t)hs : (int64_t)hs);
+    }
+    if (planes != 1u || h->width == 0u || h->height == 0u) {
+        return 0;
+    }
+    if (pixel_offset < 14u + dib_size || (uint64_t)pixel_offset >= total_size) {
+        return 0;
+    }
+    row_bits = (uint64_t)h->width * h->bit_count;
+    if (row_bits == 0u || row_bits > (uint64_t)SIZE_MAX - 31u) {
+        return 0;
+    }
+    row_stride = ((row_bits + 31u) / 32u) * 4u;
+    if (row_stride == 0u ||
+        (uint64_t)h->height > UINT64_MAX / row_stride) {
+        return 0;
+    }
+    pixel_bytes = row_stride * (uint64_t)h->height;
+    h->compression = compression;
+    h->top_down = top_down;
+    h->supported = 1;
+    if (compression == 0u) {
+        if (pixel_bytes > total_size - (uint64_t)pixel_offset) {
+            return 0;
+        }
+    } else if (compression == 1u) {
+        if (h->bit_count != 8u || top_down) {
+            h->supported = 0;
+        }
+    } else if (compression == 2u) {
+        if (h->bit_count != 4u || top_down) {
+            h->supported = 0;
+        }
+    } else if (compression == 3u || compression == 6u) {
+        if ((h->bit_count != 16u && h->bit_count != 32u)) {
+            h->supported = 0;
+        }
+        if (compression == 6u && dib_size < 56u) {
+            h->supported = 0;
+        }
+    } else {
+        h->supported = 0;
+    }
+    if (top_down && compression != 0u && compression != 3u) {
+        h->supported = 0;
+    }
+    return 1;
+}
+
+static void info_fill_bmp(const InfoBmpHeader *h, QwImagePixelsInfo *info)
+{
+    strcpy(info->format, "bmp");
+    info->width = h->width;
+    info->height = h->height;
+    info->display_width = h->width;
+    info->display_height = h->height;
+    info->orientation = 0u;
+    info->orientation_applied = 0u;
+    info->bit_depth = (uint8_t)(h->bit_count > 255u ? 255u : h->bit_count);
+    info->channels = (uint8_t)(h->bit_count <= 8u ? 1u
+                               : h->bit_count == 24u ? 3u
+                               : 4u);
+    info->out_format = (uint8_t)QWIMAGE_PIXEL_RGB24;
+    info->alpha = (uint8_t)QWIMAGE_ALPHA_NONE;
+    info->alpha_preserved = 1u;
+    info->sequence_kind = (uint8_t)QWIMAGE_SEQUENCE_SINGLE;
+    info->default_role = (uint8_t)QWIMAGE_DEFAULT_ONLY;
+    info->frame_count = 1u;
+    info->operations = QWIMAGE_PIXELS_OP_DECODE;
+    info->detect = h->supported ? QWIMAGE_DETECT_SUPPORTED
+                                : QWIMAGE_DETECT_KNOWN_UNSUPPORTED;
+    if (!h->supported) {
+        info->operations = 0u;
+    }
+}
+
+static void info_bmp(const uint8_t *d, size_t n, QwImagePixelsInfo *info)
+{
+    InfoBmpHeader h;
+    strcpy(info->format, "bmp");
+    if (!info_bmp_header(d, n, n, &h)) {
+        info->detect = QWIMAGE_DETECT_CORRUPT;
+        return;
+    }
+    info_fill_bmp(&h, info);
 }
 
 /* ------------------------------------------------------ generic fallback --- */
@@ -600,6 +766,7 @@ QwStatus qwimage_pixels_info(const void *data, size_t size,
     case INFO_TAG_GIF: info_gif(d, size, out_info); break;
     case INFO_TAG_WEBP: info_webp(d, size, out_info); break;
     case INFO_TAG_TIFF: info_tiff(d, size, out_info); break;
+    case INFO_TAG_BMP: info_bmp(d, size, out_info); break;
     default: info_generic_detect(d, size, out_info); break;
     }
     /* A parser may leave detect 0 without having recognised its prefix;
@@ -674,49 +841,192 @@ QwStatus qwimage_pixels_reader_read_all(QwImagePixelsReader *reader,
     return QW_STATUS_OK;
 }
 
-QwStatus qwimage_pixels_info_from(QwImagePixelsReader *reader,
-                                  QwImagePixelsInfo *out_info)
+/* Read exactly `total` bytes at an explicit offset, accumulating the reader
+ * counters.  A short read before the declared end is an I/O failure; a short
+ * read that reaches the declared end sets *out_eof_short. */
+static QwStatus info_reader_at(QwImagePixelsReader *reader, uint64_t offset,
+                               uint8_t *dst, size_t total, int *out_eof_short)
 {
-    uint8_t *buf = NULL;
-    QwStatus st;
-
-    if (!out_info) return QW_STATUS_ERR_INVALID_ARGUMENT;
-    info_reset(out_info);
-    if (!reader) return QW_STATUS_ERR_INVALID_ARGUMENT;
-    if (reader->struct_size != 0u &&
-        reader->struct_size != sizeof(QwImagePixelsReader))
-        return QW_STATUS_ERR_INVALID_ARGUMENT;
-    if (!reader->read_at) return QW_STATUS_ERR_INVALID_ARGUMENT;
-    reader->bytes_requested = 0u;
-    reader->bytes_read = 0u;
-    if (reader->size == 0u) {
-        out_info->detect = QWIMAGE_DETECT_CORRUPT;
-        return QW_STATUS_OK;
-    }
-    if (reader->size > (uint64_t)SIZE_MAX)
-        return QW_STATUS_ERR_RESOURCE_LIMIT;
-    buf = (uint8_t *)malloc((size_t)reader->size);
-    if (!buf) return QW_STATUS_ERR_OUT_OF_MEMORY;
-    {
-        int eof_short = 0;
-        st = info_reader_fill(reader, buf, reader->size, &eof_short);
+    size_t done = 0u;
+    *out_eof_short = 0;
+    while (done < total) {
+        uint64_t remaining = (uint64_t)(total - done);
+        size_t want = remaining > QWINFO_IO_CHUNK ? (size_t)QWINFO_IO_CHUNK
+                                                  : (size_t)remaining;
+        size_t got = 0u;
+        QwStatus st;
+        if (offset > reader->size || (uint64_t)want > reader->size - offset) {
+            return QW_STATUS_ERR_FORMAT;
+        }
+        st = reader->read_at(reader->context, offset, dst + done, want, &got);
+        reader->bytes_requested += (uint64_t)want;
         if (st != QW_STATUS_OK) {
-            free(buf);
             return st;
         }
-        if (eof_short) {
-            int tag = info_prefix_tag(buf, (size_t)reader->bytes_read);
-            if (tag == INFO_TAG_PNG) strcpy(out_info->format, "png");
-            else if (tag == INFO_TAG_JPEG) strcpy(out_info->format, "jpg");
-            else if (tag == INFO_TAG_GIF) strcpy(out_info->format, "gif");
-            else if (tag == INFO_TAG_WEBP) strcpy(out_info->format, "webp");
-            else if (tag == INFO_TAG_TIFF) strcpy(out_info->format, "tiff");
-            out_info->detect = QWIMAGE_DETECT_CORRUPT;
-            free(buf);
-            return QW_STATUS_OK;
+        if (got > want) {
+            return QW_STATUS_ERR_IO;
+        }
+        reader->bytes_read += (uint64_t)got;
+        if (got < want) {
+            if (offset + (uint64_t)want >= reader->size) {
+                *out_eof_short = 1;
+                return QW_STATUS_OK;
+            }
+            return QW_STATUS_ERR_IO;
+        }
+        offset += (uint64_t)got;
+        done += got;
+    }
+    return QW_STATUS_OK;
+}
+
+/* ------------------------------------------------- large-source readers --- */
+
+/* Read a JPEG header positionally: marker segments are read individually and
+ * payloads that are not needed (APPn, COM, DQT, DHT, ...) are skipped by
+ * offset.  Opening a multi-megabyte JPEG therefore reads only its headers up
+ * to the first SOS; truncation after that point belongs to pixel decoding. */
+static QwStatus info_jpeg_reader(QwImagePixelsReader *reader,
+                                 QwImagePixelsInfo *info)
+{
+    uint64_t pos = 2u;
+    uint32_t width = 0u, height = 0u, orientation = 0u;
+    unsigned precision = 0u, comps = 0u;
+    int have_sof = 0, have_sos = 0, bad = 0;
+    uint8_t sig[2];
+    int eof = 0;
+    QwStatus st;
+
+    strcpy(info->format, "jpg");
+    if (reader->size < 4u) {
+        info->detect = QWIMAGE_DETECT_CORRUPT;
+        return QW_STATUS_OK;
+    }
+    st = info_reader_at(reader, 0u, sig, 2u, &eof);
+    if (st != QW_STATUS_OK) return st;
+    if (eof || sig[0] != 0xffu || sig[1] != 0xd8u) {
+        info->detect = QWIMAGE_DETECT_CORRUPT;
+        return QW_STATUS_OK;
+    }
+    while (pos < reader->size && !bad) {
+        uint8_t byte = 0u, marker = 0u;
+        int have_marker = 0;
+        /* Find the next 0xFF-prefixed marker (fill bytes allowed). */
+        while (!have_marker) {
+            if (pos >= reader->size) {
+                bad = 1;
+                break;
+            }
+            st = info_reader_at(reader, pos++, &byte, 1u, &eof);
+            if (st != QW_STATUS_OK) return st;
+            if (eof) {
+                bad = 1;
+                break;
+            }
+            if (byte == 0xffu) {
+                do {
+                    if (pos >= reader->size) {
+                        bad = 1;
+                        break;
+                    }
+                    st = info_reader_at(reader, pos++, &byte, 1u, &eof);
+                    if (st != QW_STATUS_OK) return st;
+                    if (eof) {
+                        bad = 1;
+                        break;
+                    }
+                } while (byte == 0xffu);
+                if (bad) break;
+                marker = byte;
+                have_marker = 1;
+            } else if (byte != 0x00u) {
+                bad = 1;
+                break;
+            }
+        }
+        if (bad || !have_marker) break;
+        if (marker == 0xd9u) break; /* EOI before SOS */
+        if (marker == 0x00u || marker == 0xd8u || marker == 0x01u ||
+            (marker >= 0xd0u && marker <= 0xd7u)) {
+            if (marker == 0x00u) {
+                bad = 1;
+                break;
+            }
+            continue;
+        }
+        {
+            uint8_t lenb[2];
+            uint16_t len;
+            uint64_t plen;
+            if (pos + 2u > reader->size) {
+                bad = 1;
+                break;
+            }
+            st = info_reader_at(reader, pos, lenb, 2u, &eof);
+            if (st != QW_STATUS_OK) return st;
+            if (eof) {
+                bad = 1;
+                break;
+            }
+            pos += 2u;
+            len = (uint16_t)info_be16(lenb);
+            if (len < 2u || (uint64_t)(len - 2u) > reader->size - pos) {
+                bad = 1;
+                break;
+            }
+            plen = (uint64_t)(len - 2u);
+            if (jpeg_is_sof(marker)) {
+                uint8_t p[6];
+                if (plen < 6u) {
+                    bad = 1;
+                    break;
+                }
+                st = info_reader_at(reader, pos, p, 6u, &eof);
+                if (st != QW_STATUS_OK) return st;
+                if (eof) {
+                    bad = 1;
+                    break;
+                }
+                precision = p[0];
+                height = info_be16(p + 1u);
+                width = info_be16(p + 3u);
+                comps = p[5];
+                have_sof = 1;
+            } else if (marker == 0xe1u && orientation == 0u && plen > 0u) {
+                size_t want = plen > 65533u ? 65533u : (size_t)plen;
+                uint8_t *tmp = (uint8_t *)malloc(want);
+                if (tmp != NULL) {
+                    st = info_reader_at(reader, pos, tmp, want, &eof);
+                    if (st != QW_STATUS_OK) {
+                        free(tmp);
+                        return st;
+                    }
+                    if (eof) {
+                        free(tmp);
+                        bad = 1;
+                        break;
+                    }
+                    orientation = info_exif_orientation(tmp, want);
+                    free(tmp);
+                }
+            } else if (marker == 0xdau) {
+                have_sos = 1;
+                break;
+            }
+            pos += plen;
         }
     }
-    st = qwimage_pixels_info(buf, (size_t)reader->size, out_info);
-    free(buf);
-    return st;
+    if (bad || !have_sof || !have_sos || width == 0u || height == 0u ||
+        comps == 0u) {
+        info->detect = QWIMAGE_DETECT_CORRUPT;
+        return QW_STATUS_OK;
+    }
+    info_fill_jpeg(info, width, height, orientation, precision, comps,
+                   (precision == 8u && (comps == 1u || comps == 3u ||
+                                        comps == 4u))
+                       ? QWIMAGE_DETECT_SUPPORTED
+                       : QWIMAGE_DETECT_KNOWN_UNSUPPORTED);
+    return QW_STATUS_OK;
 }
+
+#include "image_info_readers.inc"

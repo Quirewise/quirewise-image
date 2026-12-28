@@ -604,6 +604,8 @@ typedef struct QwImagePixelsStats {
 
 #define QWIMAGE_PIXELS_STATS_INPUT_EXACT     (1u << 0)
 #define QWIMAGE_PIXELS_STATS_SCRATCH_UNKNOWN (1u << 1)
+#define QWIMAGE_PIXELS_STATS_NATIVE_STREAM   (1u << 2) /* windowed reader decode */
+#define QWIMAGE_PIXELS_STATS_SCRATCH_EXACT   (1u << 3) /* accounted work bytes */
 
 /* Parse-only classification + description.  out_info must not be NULL.
  * qwimage_pixels_info(data, size, out) accepts any byte buffer (data may be
@@ -794,7 +796,8 @@ QwStatus qwimage_pixels_frame_info_from(QwImagePixelsReader *reader,
  * defined for forward compatibility and is never returned. */
 typedef enum QwImagePixelsRegionPath {
     QWIMAGE_REGION_PATH_FULL_DECODE_THEN_CROP = 1,
-    QWIMAGE_REGION_PATH_NATIVE_REGION = 2
+    QWIMAGE_REGION_PATH_NATIVE_REGION = 2,
+    QWIMAGE_REGION_PATH_SEQUENTIAL_SCAN = 3 /* sequential source, ROI retained */
 } QwImagePixelsRegionPath;
 
 /* Coordinate space for the request rectangle.
@@ -880,6 +883,168 @@ QwStatus qwimage_pixels_decode_region_from(
     QwImagePixelsReader *reader, const QwImagePixelsRegionRequest *request,
     QwImagePixels *out_image, QwImagePixelsRegionInfo *out_info,
     QwImagePixelsStats *out_stats);
+
+/* Positional streaming region API.  Unlike the legacy _from entry it never
+ * materialises the whole input or a full decoded frame for a native path.
+ * Success returns a tight straight RGBA8 image of out_width x out_height
+ * (zero out dimensions select the source window dimensions).  Nearest
+ * sampling maps output pixel (ox,oy) to source
+ *   x + floor(((2*ox+1)*width)/(2*out_width)), likewise y.
+ * The actual method (random/native region or sequential scan keeping only
+ * the target window) and its cost are reported, never overstated.  Formats
+ * or layouts without a streaming path return QW_STATUS_ERR_UNSUPPORTED with
+ * out_info->fallback set; this function never silently full-decodes. */
+typedef enum QwImagePixelsStreamFallback {
+    QWIMAGE_STREAM_FALLBACK_NONE = 0,
+    QWIMAGE_STREAM_FALLBACK_FORMAT_NOT_NATIVE = 1,
+    QWIMAGE_STREAM_FALLBACK_INTERLACED = 2,
+    QWIMAGE_STREAM_FALLBACK_FRAME_KIND = 3,
+    QWIMAGE_STREAM_FALLBACK_ORIENTATION = 4,
+    QWIMAGE_STREAM_FALLBACK_BUDGET_WORKING = 5,
+    QWIMAGE_STREAM_FALLBACK_BUDGET_OUTPUT = 6,
+    QWIMAGE_STREAM_FALLBACK_UNSUPPORTED = 7
+} QwImagePixelsStreamFallback;
+
+typedef struct QwImagePixelsStreamRequest {
+    size_t struct_size;
+    uint32_t frame_index;      /* QWIMAGE_PIXELS_DEFAULT_FRAME or an index */
+    uint32_t x, y, width, height; /* source window, stored coordinates */
+    uint32_t out_width;        /* 0 selects width */
+    uint32_t out_height;       /* 0 selects height */
+    uint32_t orientation;      /* RAW or AUTO */
+    uint32_t sampling;         /* 0 or QWIMAGE_SAMPLE_NEAREST */
+    uint32_t flags;            /* must be 0 in this revision */
+    QwImagePixelsCancelFn cancel;
+    void *cancel_context;
+    uint64_t max_working_bytes; /* 0 = no cap; checked before allocation */
+    uint64_t max_output_bytes;  /* 0 = no cap; checked before allocation */
+    uint64_t reserved[2];
+    uint32_t scale_num;         /* sampling 2: rational source scale numerator */
+    uint32_t scale_den;         /* sampling 2: rational source scale denominator */
+    int64_t scale_origin_x;     /* sampling 2: scaled-space origin of output 0 */
+    int64_t scale_origin_y;
+} QwImagePixelsStreamRequest;
+
+typedef struct QwImagePixelsStreamInfo {
+    size_t struct_size;
+    uint32_t path;              /* QwImagePixelsRegionPath */
+    uint32_t fallback;          /* QwImagePixelsStreamFallback */
+    uint32_t source_width, source_height;
+    uint32_t x, y, width, height; /* source window */
+    uint32_t out_width, out_height;
+    uint32_t orientation_applied;
+    uint32_t colour_policy;
+    uint64_t bytes_requested, bytes_read;
+    uint64_t rows_scanned, source_pixels_scanned;
+    uint64_t working_bytes, output_bytes;
+    uint64_t index_bytes;        /* current resident index (informational) */
+    uint64_t index_limit_bytes;  /* hard cap of the growable index */
+    uint64_t session_bytes;      /* fixed per-session overhead */
+    uint64_t resume_first_row;   /* first source row this call inflated */
+    uint32_t resumed;            /* 1 when a stored checkpoint was reused */
+    uint32_t checkpoints;        /* resident checkpoint count */
+    uint64_t reserved64[2];
+} QwImagePixelsStreamInfo;
+
+void qwimage_pixels_stream_request_init(QwImagePixelsStreamRequest *request);
+
+QwStatus qwimage_pixels_decode_stream_from(
+    QwImagePixelsReader *reader, const QwImagePixelsStreamRequest *request,
+    QwImagePixels *out_image, QwImagePixelsStreamInfo *out_info,
+    QwImagePixelsStats *out_stats);
+
+/* Non-allocating stream cost plan.
+ *
+ * qwimage_pixels_stream_plan_from() answers, without allocating codec
+ * buffers or decoding pixels, whether a request can use the native streaming
+ * path and what a caller must reserve before the first allocation.  It never
+ * silently chooses a full decode: when the layout is not streamable it sets
+ * supported = 0, fallback (QwImagePixelsStreamFallback), path and the
+ * fallback cost estimates below; the caller decides whether an explicit
+ * full-decode fallback fits its own budget.
+ *
+ * Cost fields (all in bytes, deterministic for a given source+request):
+ *   working_bytes      per-call transient peak (row/block buffers, codec
+ *                      scratch and fixed inflate state).  The same value is
+ *                      returned cold or warm and for sampling 1 or 2.
+ *   session_bytes      fixed overhead of a QwImagePixelsStreamSession
+ *                      (read-ahead buffer etc.), independent of index growth.
+ *   index_limit_bytes  hard cap of the session's growable index/checkpoints.
+ *                      Sessions never grow the index above this.
+ *   index_bytes        currently resident index bytes (informational; <=
+ *                      index_limit_bytes).
+ *   output_bytes       out_width * out_height * 4 (0 when unsupported).
+ *   fallback_*         estimates for an explicit full-decode fallback:
+ *                      input bytes, decoded native frame bytes, RGBA output
+ *                      bytes and a peak sum.  Always filled when dimensions
+ *                      are known, even on supported paths.
+ *   cold_rows_scanned  worst-case source rows a cold streaming call scans.
+ *   warm_rows_scanned  expected source rows when the session index is warm
+ *                      (equal to cold when no checkpoint applies).
+ *
+ * A caller should reserve at least
+ *   session_bytes + index_limit_bytes + working_bytes + output_bytes
+ * for the streaming path.  `index_bytes` is for current-usage display only.
+ * A session must be serialised by the caller (not thread-safe). */
+typedef struct QwImagePixelsStreamPlan {
+    size_t struct_size;
+    uint32_t supported;         /* 1 = native streaming path available */
+    uint32_t path;              /* QwImagePixelsRegionPath when supported */
+    uint32_t fallback;          /* QwImagePixelsStreamFallback when !supported */
+    uint32_t reserved;
+    uint32_t source_width, source_height;
+    uint32_t x, y, width, height;
+    uint32_t out_width, out_height;
+    uint32_t orientation_applied;
+    uint32_t colour_policy;
+    uint64_t working_bytes;
+    uint64_t session_bytes;
+    uint64_t index_limit_bytes;
+    uint64_t index_bytes;
+    uint64_t output_bytes;
+    uint64_t cold_rows_scanned;
+    uint64_t warm_rows_scanned;
+    uint64_t fallback_input_bytes;
+    uint64_t fallback_native_bytes;
+    uint64_t fallback_output_bytes;
+    uint64_t fallback_peak_bytes;
+    uint64_t reserved64[4];
+} QwImagePixelsStreamPlan;
+
+void qwimage_pixels_stream_plan_init(QwImagePixelsStreamPlan *plan);
+
+typedef struct QwImagePixelsStreamSession QwImagePixelsStreamSession;
+
+/* Creates a session for a source.  For PNG the session owns the parsed
+ * header/palette, read-ahead buffer and bounded checkpoint index; the source
+ * reader (read_at, context, size) must stay valid and unchanged until the
+ * session is released.  Creating a session succeeds for formats that have no
+ * native streaming path (the plan reports the fallback); io/format errors
+ * are returned.  cost-free metadata queries use the cached header. */
+QwStatus qwimage_pixels_stream_session_create(
+    QwImagePixelsReader *reader, QwImagePixelsStreamSession **out_session);
+void qwimage_pixels_stream_session_release(QwImagePixelsStreamSession *session);
+uint64_t qwimage_pixels_stream_session_bytes(
+    const QwImagePixelsStreamSession *session);
+
+/* Reads the plan for a request using the session's cached metadata; performs
+ * no allocation and no source reads.  A NULL session is accepted for PNG and
+ * BMP (a bounded stack-buffer probe is used); other formats need a session
+ * to report dimensions. */
+QwStatus qwimage_pixels_stream_plan_from(
+    QwImagePixelsReader *reader, QwImagePixelsStreamSession *session,
+    const QwImagePixelsStreamRequest *request,
+    QwImagePixelsStreamPlan *out_plan);
+
+/* Decodes a request through the session.  The session must be serialised by
+ * the caller: no two threads may use the same session concurrently.  Like
+ * qwimage_pixels_decode_stream_from, an unsupported layout returns
+ * QW_STATUS_ERR_UNSUPPORTED with out_info->fallback set and never falls back
+ * to a full decode. */
+QwStatus qwimage_pixels_stream_session_decode(
+    QwImagePixelsStreamSession *session,
+    const QwImagePixelsStreamRequest *request, QwImagePixels *out_image,
+    QwImagePixelsStreamInfo *out_info, QwImagePixelsStats *out_stats);
 
 #ifdef __cplusplus
 }

@@ -1,4 +1,4 @@
-# Image capability statement (registry-aligned)
+﻿# Image capability statement (registry-aligned)
 
 This document states what `quirewise-image` actually reads and writes, how the
 format registry declares it, and what remains unsupported or pending. The
@@ -8,18 +8,18 @@ matrix are produced by the layering audit.
 
 Status words used below:
 
-- **implemented and tested（已实现并实测）** — code exists and an in-tree test exercises it
+- **implemented and tested锛堝凡瀹炵幇骞跺疄娴嬶級** 鈥?code exists and an in-tree test exercises it
   (`quirewise_image_format_matrix_test`, `quirewise_image_registry_test`,
   `quirewise_image_encode_test`, `quirewise_image_public_api_test`, and the
   format-specific tests);
-- **implemented, untested（已实现未实测）** — a code path exists but is not
+- **implemented, untested锛堝凡瀹炵幇鏈疄娴嬶級** 鈥?a code path exists but is not
   exercised by the current in-tree tests; none of the rows below currently use
   this state, and unsupported subsets are named explicitly in the limits;
-- **probe only（仅探测）** — signature recognition without a working decoder; not a
+- **probe only锛堜粎鎺㈡祴锛?* 鈥?signature recognition without a working decoder; not a
   readable format and not counted as supported;
-- **placeholder（占位）** — an entry point that always returns `UNSUPPORTED`; never
+- **placeholder锛堝崰浣嶏級** 鈥?an entry point that always returns `UNSUPPORTED`; never
   counted as an encoding capability;
-- **unsupported（不支持）** — explicitly rejected or absent. `N/A` in a table
+- **unsupported锛堜笉鏀寔锛?* 鈥?explicitly rejected or absent. `N/A` in a table
   marks a column or axis that does not apply.
 
 The public pixel API is specified in `include/quirewise/image/pixels.h`; the
@@ -38,16 +38,16 @@ scan-correction policy are documented in
   two were appended; the original 20 target names and
   `QwImageEncodeFormat` values are unchanged).
 - **80 extension hints** mapping to the 62 formats (aliases included:
-  `.j2c/.jpf/.jpx` → `jp2`, `.dicom` → `dcm`, `.farbfeld` → `ff`,
-  `.pct` → `pict`, `.heif/.hif` → `heic`, `.sun` → `ras`,
-  `.fits/.fit/.fts` → `fits`, `.cal/.cals` → `cal`, `.vic/.vicar` → `vicar`).
+  `.j2c/.jpf/.jpx` 鈫?`jp2`, `.dicom` 鈫?`dcm`, `.farbfeld` 鈫?`ff`,
+  `.pct` 鈫?`pict`, `.heif/.hif` 鈫?`heic`, `.sun` 鈫?`ras`,
+  `.fits/.fit/.fts` 鈫?`fits`, `.cal/.cals` 鈫?`cal`, `.vic/.vicar` 鈫?`vicar`).
 - **Content signatures (magic)** cover 45 formats (64 rules, with several
   formats owning multiple signatures). TIFF owns four rules: classic
   `II*\0`/`MM\0*` and BigTIFF `II+\0`/`MM\0+`, so provider routing works for
   BigTIFF sources without a filename or format hint. The remaining 17
   registered formats
   have no magic rule of their own and rely on the filename extension hint or
-  an explicit format hint: `ppm` (P1–P6 magic maps to `pnm`), `sgi`, `pcx`,
+  an explicit format hint: `ppm` (P1鈥揚6 magic maps to `pnm`), `sgi`, `pcx`,
   `wbmp`, `psb`, `avs`, `mtv`, `dib`, `palm`, `sixel`, `viff`, `otb`, `ff`,
   `apng` (PNG signature detects as `png`), `aai`, `art`, `pict`.
 - `pdf`-style document wrappers are not part of this library: Image returns
@@ -65,34 +65,34 @@ formats are decoded by `qwimage_pixels_decode` in the format matrix; output is
 8-bit `GRAY8`, `RGB24` or RGBA32 (straight alpha) with row-major top-down rows.
 The multi-page/frame/layer index each format exposes through
 `qwimage_pixels_frame_count`/`decode_frame` is summarised in
-[format-families.md](format-families.md) §2.
+[format-families.md](format-families.md) 搂2.
 
 | Format | Extensions | Detection | Write target | Status and limits |
 | --- | --- | --- | --- | --- |
-| `png` | `.png` | magic | yes | Colour types 0/2/3/4/6, bit depths 1/2/4/8/16, Adam7, tRNS; CRC validated; alpha/tRNS → straight RGBA32 (never composited to white); 16→8 rounding. The static PNG decoder ignores APNG chunks and returns the default image; APNG animation frames are exposed through the `apng` read entry / frame API. |
+| `png` | `.png` | magic | yes | Colour types 0/2/3/4/6, bit depths 1/2/4/8/16, Adam7, tRNS; CRC validated; alpha/tRNS 鈫?straight RGBA32 (never composited to white); 16鈫? rounding. The static PNG decoder ignores APNG chunks and returns the default image; APNG animation frames are exposed through the `apng` read entry / frame API. |
 | `jpg` | `.jpg`, `.jpeg`, `.jpe` | magic | yes | 8-bit baseline and progressive; YCbCr 4:4:4/4:2:2/4:2:0/4:4:0/4:1:1/4:1:0; Adobe CMYK/YCCK; no arithmetic, 12-bit or lossless; write is baseline 4:4:4 Q85. |
 | `bmp` | `.bmp` | magic | yes | BI_RGB, BI_BITFIELDS, BI_RLE8, BI_RLE4; write is 24-bit BGR bottom-up, 54-byte header. |
-| `tiff` | `.tif`, `.tiff` | magic (classic + BigTIFF) | yes | **Standalone `quirewise-tiff` package** via `src/adapters/tiff_adapter.c`; in-tree decoder/writer removed. Classic TIFF and BigTIFF, little/big endian; strips/tiles; NONE/PackBits/LZW/Deflate(8, 32946)/CCITT G3 1D+2D/G4/JPEG(6, 7, JPEGTables, CMYK+JPEG); 1/2/4/8/16/32-bit integer and 16/32/64-bit float samples; predictors 1/2/3; FillOrder 1/2; palette/CMYK/YCbCr/Orientation 1–8; output upright 8-bit GRAY8/RGB24, plus straight RGBA32 for pages with `ExtraSamples=2` (unassociated alpha): stored RGB is copied verbatim and alpha is the fourth byte (`output_channels=4`, `QwTiffPixelFormat RGBA32`). `ExtraSamples=1` (associated alpha) still composites over white with the historical formula `(c*a+255*(255-a)+127)/255` to GRAY8/RGB24. No alpha write. **Multi-page**: page index = IFD chain order `0..N-1`; each page independently sized/oriented. Errors: bad/truncated header, directory or strip table → `FORMAT`; corrupt compressed strip → `DECODE`; cyclic/corrupt IFD chain → `FORMAT` for every page; out-of-range page → `INVALID_ARGUMENT`; unsupported subset → `UNSUPPORTED`; limits → `RESOURCE_LIMIT`. **Write**: classic little-endian single strip, Deflate (tag 8) when it shrinks the strip else NONE; GRAY8/RGB24; RGBA32 → `UNSUPPORTED`; TIFF-package limits ≤32768 per side / ≤20,000,000 pixels. Multi-page write is available via `qwtiff_encode_pages` directly (not in the public Image encode ABI yet) and reads back through Image. Unsupported: JPEG write, alpha/palette/CMYK/YCbCr/float write, PlanarConfiguration=2, 12-bit read, 16-bit output decode API, SubIFD, ICC, JPEG arithmetic/12-bit/lossless, large-file limits — see `quirewise-tiff` `docs/capabilities.md` X01–X21. |
+| `tiff` | `.tif`, `.tiff` | magic (classic + BigTIFF) | yes | **Standalone `quirewise-tiff` package** via `src/adapters/tiff_adapter.c`; in-tree decoder/writer removed. Classic TIFF and BigTIFF, little/big endian; strips/tiles; NONE/PackBits/LZW/Deflate(8, 32946)/CCITT G3 1D+2D/G4/JPEG(6, 7, JPEGTables, CMYK+JPEG); 1/2/4/8/16/32-bit integer and 16/32/64-bit float samples; predictors 1/2/3; FillOrder 1/2; palette/CMYK/YCbCr/Orientation 1鈥?; output upright 8-bit GRAY8/RGB24, plus straight RGBA32 for pages with `ExtraSamples=2` (unassociated: stored RGB verbatim, alpha fourth byte) and `ExtraSamples=1` (associated: de-premultiplied to straight with `a8==0 -> RGB 0`, else `min(255, floor((2*c8*255+a8)/(2*a8)))`, half-up; alpha byte preserved) - both report `output_channels=4` and `QwTiffPixelFormat RGBA32`. No alpha write. **Multi-page**: page index = IFD chain order `0..N-1`; each page independently sized/oriented. Errors: bad/truncated header, directory or strip table 鈫?`FORMAT`; corrupt compressed strip 鈫?`DECODE`; cyclic/corrupt IFD chain 鈫?`FORMAT` for every page; out-of-range page 鈫?`INVALID_ARGUMENT`; unsupported subset 鈫?`UNSUPPORTED`; limits 鈫?`RESOURCE_LIMIT`. **Write**: classic little-endian single strip, Deflate (tag 8) when it shrinks the strip else NONE; GRAY8/RGB24; RGBA32 鈫?`UNSUPPORTED`; TIFF-package limits 鈮?2768 per side / 鈮?0,000,000 pixels. Multi-page write is available via `qwtiff_encode_pages` directly (not in the public Image encode ABI yet) and reads back through Image. Unsupported: JPEG write, alpha/palette/CMYK/YCbCr/float write, PlanarConfiguration=2, 12-bit read, 16-bit output decode API, SubIFD, ICC, JPEG arithmetic/12-bit/lossless, large-file limits 鈥?see `quirewise-tiff` `docs/capabilities.md` X01鈥揦21. |
 | `gif` | `.gif` | magic | yes | LZW; global/local palettes; interlacing; transparency preserved as straight alpha. `decode_frame(i)` composes frames on a logical-screen canvas with partial-frame offsets, transparent-index skipping, disposal 2 (background) and disposal 3 (previous); it returns RGBA32 when any composed pixel is non-opaque and RGB24 when the frame is fully opaque. Disposal 2 fills transparent pixels with the palette entry of the frame's transparency index (alpha 0); the initial canvas uses the logical-screen background colour under alpha 0. Public timing/loop data via `qwimage_pixels_animation_timing`; write is single-frame GIF (multi-frame via `qwimage_pixels_encode_gif_animation`). |
-| `webp` | `.webp` | magic (RIFF/WEBP) | yes | Standalone `quirewise-webp` package. Static VP8 key frames (8-bit), VP8L lossless, ALPH (raw/lossless, filters 0–3); still decode preserves alpha: straight RGBA32 when alpha is present, RGB24 otherwise (never composited to white); write is static lossless VP8L from GRAY8/RGB24/RGBA32. Animated containers: the still verb returns `UNSUPPORTED` (no silent frame drop); `frame_count` = ANMF frame count and `decode_frame(i)` returns the composited canvas in display order (`RGBA32` when any composited pixel is non-opaque, else `RGB24`); the provider exposes one Fixed page per frame with `metadata.page_count == fixed.page_count`; canvas, per-frame duration/rectangle/blend/dispose, loop and background are available through the internal `qwimage_webp_animation_*` sequence hooks (IR duration fields are not yet exposed through the Core IR). No VP8 inter frames, 10/12-bit, lossy encode, animation encode or metadata payloads. |
-| `jp2` | `.jp2`, `.j2k`, `.j2c`, `.jpf`, `.jpx` | magic | no | JP2 container/raw codestream; tiles/precincts/MQ/5-3 and 9-7; 8-bit Gray/RGB24 output (16→8); first resolution only; partial ICC/palette; alpha returns RGBA32 without distinguishing premultiplied cdef; no encode. |
+| `webp` | `.webp` | magic (RIFF/WEBP) | yes | Standalone `quirewise-webp` package. Static VP8 key frames (8-bit), VP8L lossless, ALPH (raw/lossless, filters 0鈥?); still decode preserves alpha: straight RGBA32 when alpha is present, RGB24 otherwise (never composited to white); write is static lossless VP8L from GRAY8/RGB24/RGBA32. Animated containers: the still verb returns `UNSUPPORTED` (no silent frame drop); `frame_count` = ANMF frame count and `decode_frame(i)` returns the composited canvas in display order (`RGBA32` when any composited pixel is non-opaque, else `RGB24`); the provider exposes one Fixed page per frame with `metadata.page_count == fixed.page_count`; canvas, per-frame duration/rectangle/blend/dispose, loop and background are available through the internal `qwimage_webp_animation_*` sequence hooks (IR duration fields are not yet exposed through the Core IR). No VP8 inter frames, 10/12-bit, lossy encode, animation encode or metadata payloads. |
+| `jp2` | `.jp2`, `.j2k`, `.j2c`, `.jpf`, `.jpx` | magic | no | JP2 container/raw codestream; tiles/precincts/MQ/5-3 and 9-7; 8-bit Gray/RGB24 output (16鈫?); first resolution only; partial ICC/palette; alpha returns RGBA32 without distinguishing premultiplied cdef; no encode. |
 | `psd` | `.psd` | magic | no | 8/16-bit RGB, Photoshop-inverted CMYK, Lab, gray; ZIP and other compressions; composite plus N layers exposed through frame indices (index 0 composite, 1..N layers); no write. |
 | `tga` | `.tga` | magic for common no-ID/no-colormap headers (types 2/3/9/10) | yes | Uncompressed/RLE; colormapped/truecolor/grayscale; 15/16/24/32-bit; top-left origin; write is uncompressed 24-bit truecolor. A bare header no longer collides with the CUR signature; TGA files with an ID field or colormap rely on extension/hint. |
 | `qoi` | `.qoi` | magic | yes | `qoif` signature; 3/4 channels; QOI_OP_* operations; write uses RGB literals plus end marker. |
-| `ppm` | `.ppm` | extension/hint (P1–P6 magic maps to `pnm`) | yes | P1–P6 family; write emits P6 RGB; `pnm` is the shared read codec. |
+| `ppm` | `.ppm` | extension/hint (P1鈥揚6 magic maps to `pnm`) | yes | P1鈥揚6 family; write emits P6 RGB; `pnm` is the shared read codec. |
 | `hdr` | `.hdr` | magic | yes | Radiance RGBE RLE and flat; +0.5 mantissa rule; 2.2 display gamma; write converts sRGB to linear Radiance. |
-| `sgi` | `.sgi` | extension/hint | yes | 8/16-bit (16→8); write is uncompressed 8-bit RGB, planar, bottom-up. |
+| `sgi` | `.sgi` | extension/hint | yes | 8/16-bit (16鈫?); write is uncompressed 8-bit RGB, planar, bottom-up. |
 | `pcx` | `.pcx` | extension/hint | yes | 1-bit, 4/8-bit indexed, 24-bit; RLE; write is RLE 8-bit RGB. |
 | `dcm` | `.dcm`, `.dicom` | magic | no | Native pixel data plus encapsulated JPEG, JPEG 2000 and RLE transfer syntaxes; multi-frame exposed through frame indices (native and offset table); no write. |
 | `ico` | `.ico` | magic | no | Picks the largest entry only; embedded PNG entries; multi-entry pages not exposed; no write. |
 | `dds` | `.dds` | magic | yes | Uncompressed RGB, DXT1/3/5, BC4/BC5; write is uncompressed RGB. |
-| `pfm` | `.pfm` | magic | no | `PF`/`Pf`, 32-bit float RGB/gray → RGB24; no write. |
+| `pfm` | `.pfm` | magic | no | `PF`/`Pf`, 32-bit float RGB/gray 鈫?RGB24; no write. |
 | `ras` | `.ras`, `.sun` | magic | yes | 1-bit, 4/8-bit indexed, 24-bit; write is Sun RAS. |
 | `wbmp` | `.wbmp` | extension/hint | no | 1-bit; no magic; no write. |
 | `xbm` | `.xbm` | magic | no | 1-bit; no write. |
 | `xpm` | `.xpm` | magic | no | X11 colour names; no write. |
-| `pam` | `.pam` | magic | yes | P7; RGBA/CMYK tuples → RGB24; write is PAM. |
-| `pnm` | `.pnm`, `.pbm`, `.pgm` | magic | (via `ppm`) | P1–P6; write only through the `ppm` target (P6). |
+| `pam` | `.pam` | magic | yes | P7; RGBA/CMYK tuples 鈫?RGB24; write is PAM. |
+| `pnm` | `.pnm`, `.pbm`, `.pgm` | magic | (via `ppm`) | P1鈥揚6; write only through the `ppm` target (P6). |
 | `cur` | `.cur` | magic | no | Same directory logic as ICO; largest entry; embedded PNG entries supported; multi-entry pages not exposed; no write. |
 | `mng` | `.mng` | magic | no | Only a single embedded complete PNG (MHDR+IHDR+IDAT+IEND[MEND]); animation chunks rejected; no write. |
 | `psb` | `.psb` | extension/hint | no | Same capabilities as PSD for large files; 8/16-bit; composite plus layers; no write. |
@@ -113,9 +113,9 @@ The multi-page/frame/layer index each format exposes through
 | `viff` | `.viff` | extension/hint (shares `AB 01` header with XV; magic maps to `xv`) | no | RGB/RGBA; no write. |
 | `otb` | `.otb` | extension/hint | no | Bilevel OTB; no write. |
 | `mat` | `.mat` | magic (`MATLAB 5.0 MAT-file`) | no | RGB/gray/compressed; no write. |
-| `ff` | `.ff`, `.farbfeld` | extension/hint | yes | farbfeld RGBA16 → RGB24; write is farbfeld. |
+| `ff` | `.ff`, `.farbfeld` | extension/hint | yes | farbfeld RGBA16 鈫?RGB24; write is farbfeld. |
 | `dcx` | `.dcx` | magic | no | Multi-page PCX; pages exposed through frame indices; no write. Detection now matches the public probe (previously `qwimage_pixels_probe` returned 0 for DCX). |
-| `apng` | `.apng` | PNG signature (detected as `png`); `.apng` extension hint | no | **Frame composition.** All IDAT/fdAT chunks of a frame are assembled; frames are composed at canvas offsets with blend SOURCE/OVER and dispose NONE/BACKGROUND/PREVIOUS and straight alpha preserved (`RGBA32` when the container or composed canvas carries alpha, `GRAY8`/`RGB24` otherwise). `frame_count` = `acTL num_frames`, which must equal the number of `fcTL` chunks; inconsistent/truncated/CRC-invalid/sequence-invalid animations fail (no silent one-page success), and the provider fails instead of dropping pages. When the first `fcTL` follows `IDAT`, the default PNG image stays the static default and frame 0 is the first animation frame. Limits: canvas ≤ 32768 per side, ≤ 20,000,000 pixels, ≤ 80,000,000 bytes, ≤ 4096 frames, ≤ 1,000,000,000 total frame pixels. No APNG write. |
+| `apng` | `.apng` | PNG signature (detected as `png`); `.apng` extension hint | no | **Frame composition.** All IDAT/fdAT chunks of a frame are assembled; frames are composed at canvas offsets with blend SOURCE/OVER and dispose NONE/BACKGROUND/PREVIOUS and straight alpha preserved (`RGBA32` when the container or composed canvas carries alpha, `GRAY8`/`RGB24` otherwise). `frame_count` = `acTL num_frames`, which must equal the number of `fcTL` chunks; inconsistent/truncated/CRC-invalid/sequence-invalid animations fail (no silent one-page success), and the provider fails instead of dropping pages. When the first `fcTL` follows `IDAT`, the default PNG image stays the static default and frame 0 is the first animation frame. Limits: canvas 鈮?32768 per side, 鈮?20,000,000 pixels, 鈮?80,000,000 bytes, 鈮?4096 frames, 鈮?1,000,000,000 total frame pixels. No APNG write. |
 | `aai` | `.aai` | extension/hint | yes | AAI RGB; write is AAI. |
 | `wpg` | `.wpg` | magic | no | WPG; no write. |
 | `xv` | `.xv` | magic | no | XV; no write. |
@@ -147,8 +147,7 @@ Per-target subsets:
 - `png`: gray/RGB/RGBA8, colour types 0/2/6, filter 0, non-interlaced, one IDAT;
   no palette, 16-bit, interlaced or ancillary output.
 - `jpg`: baseline 4:4:4 Q85 (quirewise-jpeg).
-- `tiff`: standalone `quirewise-tiff` encoder with the historical defaults —
-  classic little-endian single strip, Deflate (tag 8) when it shrinks the
+- `tiff`: standalone `quirewise-tiff` encoder with the historical defaults 鈥?  classic little-endian single strip, Deflate (tag 8) when it shrinks the
   strip, otherwise uncompressed; GRAY8/RGB24; RGBA32 returns `UNSUPPORTED`.
   Multi-page writing (`qwtiff_encode_pages`, classic/BigTIFF, endianness,
   strips/tiles, Deflate/LZW/PackBits/CCITT, predictors 1/2, GRAY16/RGB48) is a
@@ -202,7 +201,7 @@ and JPEG XL are the standalone packages listed in section 2. The dead AVIF/HEIC
 encode placeholders and the unreferenced `codec_bits.{c,h}` helper were removed
 once every in-tree user was migrated.
 
-## 5. 后续扩展清单 / Extension roadmap
+## 5. 鍚庣画鎵╁睍娓呭崟 / Extension roadmap
 
 Items below are **not** claimed as supported. They are retained as the
 follow-up backlog so that unsupported standard features are not lost.
@@ -220,13 +219,13 @@ follow-up backlog so that unsupported standard features are not lost.
   Image's TIFF read, write and page metadata; in-tree TIFF code is removed.
   Default write behaviour (classic little-endian single strip, Deflate when
   smaller) and page-index semantics are preserved. Remaining TIFF extension
-  backlog — owned by the TIFF package, **not** counted as supported — is tracked as
-  X01–X21 in `quirewise-tiff` `docs/capabilities.md`: JPEG write (X01), alpha
+  backlog 鈥?owned by the TIFF package, **not** counted as supported 鈥?is tracked as
+  X01鈥揦21 in `quirewise-tiff` `docs/capabilities.md`: JPEG write (X01), alpha
   write (X02), PlanarConfiguration=2 read (X03), 12-bit/mixed-depth read
   (X04), 16-bit/float output decode API (X05), palette/CMYK/YCbCr write (X06),
   float/2/4/32/64-bit write (X07), predictor-3 write (X08), tiled CCITT/low
   depth read/write (X09), T6Options/T4Options handling (X10), SubIFD/EXIF
-  (X11), ICC (X12), JPEG arithmetic/12-bit/lossless (X13), non-1×1
+  (X11), ICC (X12), JPEG arithmetic/12-bit/lossless (X13), non-1脳1
   uncompressed YCbCr (X14), extra samples (X15), large-file/limit cases (X16),
   platforms (X17), sanitizer/fuzz/perf (X18), more corpus (X19), streaming
   API/ABI (X20), encoder quality/perf (X21). Multi-page Image write is also
@@ -417,17 +416,18 @@ calls). `peak_scratch_bytes` is `UINT64_MAX` with
   RGBA32 when any pixel is non-opaque and RGB24 otherwise. Info reports
   `alpha=STRAIGHT` + `alpha_preserved=1` + `out_format=RGBA32` for an input
   with a transparency flag.
-* **TIFF ExtraSamples: unassociated alpha is preserved, associated is not.**
-  A page with `ExtraSamples=2` (unassociated/straight) decodes to straight
-  RGBA32: RGB is the stored colour and the alpha sample is copied verbatim
-  (no compositing). Info reports `alpha=STRAIGHT`, `alpha_preserved=1`,
-  `out_format=RGBA32` when every alpha page is unassociated.
-  `ExtraSamples=1` (associated) still composites over white to GRAY8/RGB24;
-  if any page is associated, `alpha=ASSOCIATED` and `alpha_preserved=0` for
-  the whole source. The flag is **source-level** (every page is inspected);
-  per-page dimensions come from `qwimage_pixels_frame_info`. `channels` /
-  `bit_depth` are page-0 header values (a straight-alpha page has
-  `channels=4`). `alpha_preserved=1` means no extra sample is lost.
+* **TIFF ExtraSamples=1 and =2 are both preserved as straight RGBA32 (M7).**
+  `ExtraSamples=2` (unassociated) copies RGB verbatim and the alpha byte
+  verbatim. `ExtraSamples=1` (associated) is de-premultiplied to straight:
+  `a8 == 0` yields RGB 0 (original colour unrecoverable), otherwise
+  `colour = min(255, floor((2*c8*255 + a8) / (2*a8)))` (round-half-up), and
+  the alpha byte is the stored alpha. De-premultiplication is lossy at low
+  alpha; the source file is never modified. Both report `channels=4`,
+  `out_format=RGBA32` (`output_channels=4`), `alpha_preserved=1`; info sets
+  `alpha=ASSOCIATED` when any page is associated and `alpha=STRAIGHT` for
+  unassociated-only sources. The flag is **source-level** (pages inspected
+  through positional IFD reads); per-page dimensions come from
+  `qwimage_pixels_frame_info`. `channels`/`bit_depth` are page-0 header values.
 * JPEG EXIF orientation is reported raw and never applied by
   `qwimage_pixels_decode*`; the thumbnail AUTO path applies it (and
   `qwimage_pixels_apply_orientation` is available to callers). TIFF reports
@@ -450,7 +450,7 @@ calls). `peak_scratch_bytes` is `UINT64_MAX` with
 default/cover image (APNG cover). `x,y,width,height` is a nonempty rectangle
 that must fit entirely inside the selected frame in the chosen orientation
 space; it is never clipped. `orientation` is `QWIMAGE_ORIENTATION_POLICY_RAW`
-(default, 0: pixels as the frame decoder returns them — stored orientation for
+(default, 0: pixels as the frame decoder returns them 鈥?stored orientation for
 JPEG; TIFF/HEIF already return upright pixels and report
 `info.orientation_applied == 1`) or `QWIMAGE_ORIENTATION_POLICY_AUTO` (1:
 apply the EXIF orientation first, so the rectangle addresses
@@ -501,7 +501,7 @@ returned rectangle; `composed_frames = frame_index + 1` for an animation
 frame addressed by index, else 0. Input totals/requested/read come from the
 buffer (size; `INPUT_EXACT` not set) or from the reader (`INPUT_EXACT` set,
 counters equal `reader->bytes_requested/bytes_read`). `peak_scratch_bytes` is
-`UINT64_MAX` with `SCRATCH_UNKNOWN` — codec scratch is not accounted.
+`UINT64_MAX` with `SCRATCH_UNKNOWN` 鈥?codec scratch is not accounted.
 
 ### 7.5 Coverage and limits
 
@@ -511,7 +511,7 @@ frames incl. transparency/disposal), animated WebP frames, TIFF pages
 (per-page dimensions/orientation), JPEG (RAW stored pixels or AUTO display
 pixels). `qwimage_pixels_decode_region_from` materialises the whole reader
 range through `qwimage_pixels_reader_read_all` first (same short-read rules
-and counters as info_from: in-range short → ERR_IO; EOF-short → corrupt),
+and counters as info_from: in-range short 鈫?ERR_IO; EOF-short 鈫?corrupt),
 then behaves exactly like `_ex`, with reader byte counters in stats.
 
 Not implemented and never claimed: native region/row decode, reduced-scale
@@ -553,9 +553,9 @@ old before/after pair; cancelling at callback 2 or 3 returns CANCELLED with
 `QwImagePixelsStats.composed_frames` from thumbnail and region calls is now
 **measured** by the compose loops, not computed from `frame_index + 1`:
 APNG counts successfully composited frames (frame 4 of the 5-frame animation
-→ 5; cover frame 1 → 2; cover default image → 0 because it uses the still
-decode path); GIF counts frames walked and painted (frame 3 → 4); animated
-WebP reports `index + 1` after a successful render (frame 3 → 4). Still
+鈫?5; cover frame 1 鈫?2; cover default image 鈫?0 because it uses the still
+decode path); GIF counts frames walked and painted (frame 3 鈫?4); animated
+WebP reports `index + 1` after a successful render (frame 3 鈫?4). Still
 decode paths report 0. `decode_calls` and `decoded_pixels/bytes` are
 unchanged.
 
@@ -578,15 +578,15 @@ in the decoded canvas; the lead corpus lists the same rectangle as
 
 | source | format / sequence | frame_count / animation_frame_count / page_count | default_role / has_cover | loop_count / has_loop | frame kinds | delays (ms) | dims, frame rects, output |
 |---|---|---|---|---|---|---|---|
-| anim-blend-dispose-8x6.png | apng / ANIMATION | 5 / 5 / 0 | ANIMATION_FRAME / 0 | 3 / 1 | ANIMATION ×5 | 100, 200, 300, 100, 50 | canvas 8×6; (0,0,8,6),(1,1,4,3),(3,2,4,3),(0,0,8,6),(0,0,3,2); RGBA32 ×5 |
-| cover-plus-anim-8x6.png | apng / ANIMATION | 2 / 2 / 0 | COVER / 1 | 1 / 1 | ANIMATION ×2 | 200, 300 | canvas 8×6; (0,0,8,6),(2,1,4,3); RGBA32 ×2. The default image is a separate 8×6 **cover** (default sentinel frame kind COVER, `has_delay=0`): `decode()` returns the cover byte-exact; the cover is **not** counted in `frame_count` / `animation_frame_count` (2, not 3) |
-| anim-12x8-dispose2.gif | gif / ANIMATION | 4 / 4 / 0 | ANIMATION_FRAME / 0 | 3 / 1 | ANIMATION ×4 | 80, 160, 240, 100 | 12×8; (0,0,12,8) ×4; RGBA32 ×4 (straight alpha) |
-| anim-12x8-optimized.gif | gif / ANIMATION | 4 / 4 / 0 | ANIMATION_FRAME / 0 | 0 / 1 (infinite) | ANIMATION ×4 | 60, 120, 180, 90 | 12×8; (0,0,12,8) ×4; frame 0 RGBA32, frames 1–3 RGB24 (fully opaque; compared to the RGBA reference with A=255) |
-| anim-12x8-lossless.webp | webp / ANIMATION | 4 / 4 / 0 | ANIMATION_FRAME / 0 | 2 / 1 | ANIMATION ×4 | 70, 140, 210, 280 | 12×8; (0,0,12,8) ×4; RGBA32 ×4. The still `decode()` verb returns UNSUPPORTED for animated WebP; use `decode_frame` |
-| pages-3.tif | tiff / PAGES | 3 / 0 / 3 | PAGE / 0 | 0 / 0 | PAGE ×3 | none (`has_delay=0`); `animation_timing` → UNSUPPORTED | pages 6×4, 3×5, 8×2; (0,0,w,h) each; RGBA32, RGBA32, RGB24. ExtraSamples=2 straight alpha preserved; page 2 has no alpha. `animation_frame_count=0` (not an animation) |
-| static PNG / JPEG (and content-identical aliases) | png or jpg / SINGLE | 1 / 0 / 0 | ONLY / 0 | 0 / 0 | DEFAULT ×1 | none (`has_delay=0`) | one image; output format per `info.out_format` (PNG RGBA32/RGB24/GRAY8 as applicable; JPEG RGB24); orientation raw for JPEG with display dims in info |
+| anim-blend-dispose-8x6.png | apng / ANIMATION | 5 / 5 / 0 | ANIMATION_FRAME / 0 | 3 / 1 | ANIMATION 脳5 | 100, 200, 300, 100, 50 | canvas 8脳6; (0,0,8,6),(1,1,4,3),(3,2,4,3),(0,0,8,6),(0,0,3,2); RGBA32 脳5 |
+| cover-plus-anim-8x6.png | apng / ANIMATION | 2 / 2 / 0 | COVER / 1 | 1 / 1 | ANIMATION 脳2 | 200, 300 | canvas 8脳6; (0,0,8,6),(2,1,4,3); RGBA32 脳2. The default image is a separate 8脳6 **cover** (default sentinel frame kind COVER, `has_delay=0`): `decode()` returns the cover byte-exact; the cover is **not** counted in `frame_count` / `animation_frame_count` (2, not 3) |
+| anim-12x8-dispose2.gif | gif / ANIMATION | 4 / 4 / 0 | ANIMATION_FRAME / 0 | 3 / 1 | ANIMATION 脳4 | 80, 160, 240, 100 | 12脳8; (0,0,12,8) 脳4; RGBA32 脳4 (straight alpha) |
+| anim-12x8-optimized.gif | gif / ANIMATION | 4 / 4 / 0 | ANIMATION_FRAME / 0 | 0 / 1 (infinite) | ANIMATION 脳4 | 60, 120, 180, 90 | 12脳8; (0,0,12,8) 脳4; frame 0 RGBA32, frames 1鈥? RGB24 (fully opaque; compared to the RGBA reference with A=255) |
+| anim-12x8-lossless.webp | webp / ANIMATION | 4 / 4 / 0 | ANIMATION_FRAME / 0 | 2 / 1 | ANIMATION 脳4 | 70, 140, 210, 280 | 12脳8; (0,0,12,8) 脳4; RGBA32 脳4. The still `decode()` verb returns UNSUPPORTED for animated WebP; use `decode_frame` |
+| pages-3.tif | tiff / PAGES | 3 / 0 / 3 | PAGE / 0 | 0 / 0 | PAGE 脳3 | none (`has_delay=0`); `animation_timing` 鈫?UNSUPPORTED | pages 6脳4, 3脳5, 8脳2; (0,0,w,h) each; RGBA32, RGBA32, RGB24. ExtraSamples=2 straight alpha preserved; page 2 has no alpha. `animation_frame_count=0` (not an animation) |
+| static PNG / JPEG (and content-identical aliases) | png or jpg / SINGLE | 1 / 0 / 0 | ONLY / 0 | 0 / 0 | DEFAULT 脳1 | none (`has_delay=0`) | one image; output format per `info.out_format` (PNG RGBA32/RGB24/GRAY8 as applicable; JPEG RGB24); orientation raw for JPEG with display dims in info |
 
-Corpus classification: 31 inputs → 25 SUPPORTED (18 single-image items:
+Corpus classification: 31 inputs 鈫?25 SUPPORTED (18 single-image items:
 6 PNG + 9 JPEG + 3 aliases; 2 APNG, 2 GIF, 1 animated WebP, 1 TIFF),
 5 CORRUPT (`empty.bin`, `png-signature-only.bin`, `truncated.png`,
 `truncated.jpg`, `zero-dim.png`) and 1 UNKNOWN (`unknown.bin`).
@@ -598,7 +598,7 @@ PAGE.
 
 Blend/dispose evidence: APNG SOURCE/OVER and dispose NONE/BACKGROUND/PREVIOUS,
 GIF disposal/transparency and WebP composition are verified through
-**composed-frame equality** — each decoded frame is byte-exact to the lead
+**composed-frame equality** 鈥?each decoded frame is byte-exact to the lead
 reference (19/19 animation frames, 3/3 TIFF pages, 1/1 cover); those
 references were produced independently with Pillow applying the container
 blend/dispose rules. Raw per-frame dispose_op/blend_op are not exposed by
@@ -607,7 +607,51 @@ the lead reference metadata used to generate the expected composed pixels.
 The frozen timeline expectation (APNG 100/200/300/100/50 loops 3; cover
 200/300 loops 1; GIF dispose2 80/160/240/100 loops 3; optimized
 60/120/180/90 loops 0 infinite; WebP 70/140/210/280 loops 2; static/TIFF not
-animated) matches the measured facts exactly. Remaining limits: associated
-TIFF alpha (ExtraSamples=1) is still flattened over white;
+animated) matches the measured facts exactly. Remaining limits:
 `frame_info` exposes no raw blend/dispose fields; still images have no
 timeline (UNSUPPORTED).
+
+## M7 positional streaming, sessions and cost plans
+
+`include/quirewise/image/pixels.h` appends the M7 streaming surface
+(`QwImagePixelsStreamRequest/Info`, `QwImagePixelsStreamPlan`,
+`QwImagePixelsStreamSession`); the full contract, cost formulas, sampling
+tie rule, fallback table and examples are in
+[streaming.md](streaming.md).  Streamed native paths exist for non-interlaced
+non-animated PNG, uncompressed 24/32-bit BMP `BI_RGB`, baseline JPEG (through
+the quirewise-jpeg positional stream API) and TIFF/BigTIFF strips/tiles
+(through the quirewise-tiff positional stream API).  Interlaced/animated
+PNG, orientation tags 2..8, multi-frame requests, unsupported BMP layouts
+and progressive/unsupported JPEG codings are explicit fallbacks
+(`supported = 0`, `fallback` set); the Image stream entry never silently
+full-decodes.  M7 adds no ICC or gamma transform: streamed pixels are codec
+RGBA8 values, colour-space chunks/profiles are skipped and the source file
+is preserved.  Unsupported sample layouts are diagnosed rather than
+approximated.
+
+TIFF ExtraSamples=1 (associated alpha) is de-premultiplied to straight
+RGBA8 (M7 change from the earlier flatten-over-white behaviour): `a8 == 0`
+yields RGB 0, otherwise `colour = min(255, floor((2*c8*255 + a8)/(2*a8)))`;
+the alpha byte is preserved.  ExtraSamples=2 stays straight and no alpha
+returns 255.  De-premultiplication is lossy at low alpha and unrecoverable at
+zero alpha; the original resource is never modified.  Streamed TIFF/
+BigTIFF pages support 64-bit offsets, multi-page selection through
+`frame_index`, strip/tile layouts with uncompressed/PackBits/LZW/Deflate/
+CCITT G3/G4/JPEG-in-TIFF compression, and report their working set and
+index caps in the plan.
+
+
+## M7 animation cancellation and long-container open
+
+Image registers its thread-local decode cancel hook
+(`qwimage_decode_cancel_poll`) with the WebP package's
+`qwwebp_animation_set_cancel` for every borrowed/owned animation, so a jump to
+a distant frame can be interrupted between frames and inside canvas
+fill/composite/snapshot loops; `QW_WEBP_ERR_CANCELLED` maps to
+`QW_STATUS_ERR_CANCELLED`, no partial page is published, and the next request
+is unaffected.  GIF/APNG composition already polls the same hook per frame.
+Image's positional reader info now also covers animated GIF and WebP: RIFF
+VP8X/ANIM/ANMF headers (WebP) and logical-screen/extension/image-descriptor
+blocks with LZW sub-block skipping (GIF) are scanned without loading the whole
+container, so >256 KiB (and multi-megabyte) long animations open with the
+correct frame count and dimensions.

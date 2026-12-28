@@ -432,8 +432,11 @@ if(BUILD_TESTING)
     target_compile_definitions(quirewise_image_public_api_test PRIVATE
         QUIREWISE_IMAGE_PIXELS_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data/formats"
         QUIREWISE_IMAGE_JP2_FIXTURE_DIR="${_qw_image_jp2_data}")
-    qw_image_test(quirewise_image_browse_test
-        tests/image_browse_test.c)
+qw_image_test(quirewise_image_browse_test
+tests/image_browse_test.c)
+qw_image_test(quirewise_image_stream_test tests/image_stream_test.c)
+target_compile_definitions(quirewise_image_stream_test PRIVATE
+    QUIREWISE_IMAGE_STREAM_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data/formats")
     target_compile_definitions(quirewise_image_browse_test PRIVATE
         QUIREWISE_IMAGE_BROWSE_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data/formats"
         QUIREWISE_IMAGE_BROWSE_WEBP_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data/webp")
@@ -466,6 +469,14 @@ if(BUILD_TESTING)
     qw_image_test(quirewise_image_webp_animation_provider_test
         tests/image_webp_animation_provider_test.c)
     target_compile_definitions(quirewise_image_webp_animation_provider_test PRIVATE
+        QUIREWISE_IMAGE_WEBP_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data/webp")
+    qw_image_test(quirewise_image_webp_cancel_test
+        tests/image_webp_cancel_test.c)
+    target_compile_definitions(quirewise_image_webp_cancel_test PRIVATE
+        QUIREWISE_IMAGE_WEBP_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data/webp")
+    qw_image_test(quirewise_image_long_anim_test
+        tests/image_long_anim_test.c)
+    target_compile_definitions(quirewise_image_long_anim_test PRIVATE
         QUIREWISE_IMAGE_WEBP_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data/webp")
     qw_image_test(quirewise_image_frame_index_test
         tests/image_frame_index_test.c)

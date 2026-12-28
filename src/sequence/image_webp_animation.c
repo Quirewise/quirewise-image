@@ -58,10 +58,21 @@ static int image_webp_status(QwWebPStatus status)
         return QW_STATUS_ERR_FORMAT;
     case QW_WEBP_ERR_RESOURCE_LIMIT:
         return QW_STATUS_ERR_RESOURCE_LIMIT;
+    case QW_WEBP_ERR_CANCELLED:
+        return QW_STATUS_ERR_CANCELLED;
     case QW_WEBP_ERR_INTERNAL:
     default:
         return QW_STATUS_ERR_INTERNAL;
     }
+}
+
+/* Bridge from the webp package's per-animation cancel hook to Image's
+ * thread-local decode cancel (qwimage_decode_cancel_poll), so a jump to a far
+ * frame can be interrupted between frames and inside long compositing loops. */
+static int image_webp_cancel_bridge(void *user)
+{
+    (void)user;
+    return qwimage_decode_cancel_poll();
 }
 
 static int webp_animation_open(const void *data, size_t size, int copy,
@@ -100,6 +111,7 @@ static int webp_animation_open(const void *data, size_t size, int copy,
         return QW_STATUS_ERR_OUT_OF_MEMORY;
     }
     animation->native = native;
+    qwwebp_animation_set_cancel(native, image_webp_cancel_bridge, NULL);
     *out_frame_count = qwwebp_animation_frame_count(native);
     *out_animation = animation;
     return QW_STATUS_OK;

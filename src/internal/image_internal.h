@@ -346,6 +346,14 @@ int qwimage_icon_encode_page(const QwPageImage *page, int kind,
  * codec call, so codec/compose loops can poll without changing any public
  * signature.  Outside a decode call (or with no cancel hook) poll returns 0. */
 int qwimage_decode_cancel_poll(void);
+
+/* M7: active browse/decode budget for the current thread's codec call.
+ * qwimage_pixels_decode_ex() pushes its resolved budget around the codec
+ * dispatch so package adapters (PNG first) can apply the caller's decoded
+ * pixel/byte allowance instead of a codec-default edit cap.  Returns 1 when
+ * a budget is active; any output pointer may be NULL. */
+int qwimage_decode_budget_get(size_t *max_width, size_t *max_height,
+                              size_t *max_pixels, size_t *max_decoded_bytes);
 void qwimage_decode_accounting_reset(void);
 void qwimage_decode_accounting_composed(void);
 uint64_t qwimage_decode_accounting_composed_count(void);

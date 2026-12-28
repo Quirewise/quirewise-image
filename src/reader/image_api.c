@@ -102,6 +102,11 @@ static int decode_cancelled(const QwImagePixelsDecodeOptions *options)
 static _Thread_local QwImagePixelsCancelFn decode_cancel_fn;
 static _Thread_local void *decode_cancel_context;
 static _Thread_local uint64_t decode_composed_frames;
+static _Thread_local int decode_budget_active;
+static _Thread_local size_t decode_budget_width;
+static _Thread_local size_t decode_budget_height;
+static _Thread_local size_t decode_budget_pixels;
+static _Thread_local size_t decode_budget_bytes;
 
 int qwimage_decode_cancel_poll(void)
 {
@@ -110,6 +115,48 @@ int qwimage_decode_cancel_poll(void)
         return 0;
     }
     return fn(decode_cancel_context) != 0;
+}
+
+int qwimage_decode_budget_get(size_t *max_width, size_t *max_height,
+                              size_t *max_pixels, size_t *max_decoded_bytes)
+{
+    if (!decode_budget_active) {
+        return 0;
+    }
+    if (max_width != NULL) *max_width = decode_budget_width;
+    if (max_height != NULL) *max_height = decode_budget_height;
+    if (max_pixels != NULL) *max_pixels = decode_budget_pixels;
+    if (max_decoded_bytes != NULL) *max_decoded_bytes = decode_budget_bytes;
+    return 1;
+}
+
+typedef struct DecodeBudgetSaved {
+    int active;
+    size_t width, height, pixels, bytes;
+} DecodeBudgetSaved;
+
+static void decode_budget_push(const QwImagePixelsDecodeBudget *budget,
+                               DecodeBudgetSaved *saved)
+{
+    saved->active = decode_budget_active;
+    saved->width = decode_budget_width;
+    saved->height = decode_budget_height;
+    saved->pixels = decode_budget_pixels;
+    saved->bytes = decode_budget_bytes;
+    decode_budget_active = 1;
+    decode_budget_width = budget->max_width;
+    decode_budget_height = budget->max_height;
+    decode_budget_pixels = budget->max_pixels;
+    decode_budget_bytes = budget->max_decoded_bytes;
+}
+
+static void decode_budget_pop(const DecodeBudgetSaved *saved)
+{
+    decode_budget_active = saved->active;
+    decode_budget_width = saved->width;
+    decode_budget_height = saved->height;
+    decode_budget_pixels = saved->pixels;
+    decode_budget_bytes = saved->bytes;
 }
 
 void qwimage_decode_accounting_reset(void)
@@ -210,9 +257,12 @@ static QwStatus pixels_decode_impl(const void *data, size_t size,
     {
         QwImagePixelsCancelFn previous_fn = decode_cancel_fn;
         void *previous_context = decode_cancel_context;
+        DecodeBudgetSaved saved_budget;
         decode_cancel_fn = options != NULL ? options->cancel : NULL;
         decode_cancel_context = options != NULL ? options->cancel_context : NULL;
+        decode_budget_push(&budget, &saved_budget);
         status = (QwStatus)qwimage_decode_page(data, size, &page);
+        decode_budget_pop(&saved_budget);
         decode_cancel_fn = previous_fn;
         decode_cancel_context = previous_context;
     }
@@ -357,9 +407,12 @@ static QwStatus pixels_decode_frame_impl(
     {
         QwImagePixelsCancelFn previous_fn = decode_cancel_fn;
         void *previous_context = decode_cancel_context;
+        DecodeBudgetSaved saved_budget;
         decode_cancel_fn = options != NULL ? options->cancel : NULL;
         decode_cancel_context = options != NULL ? options->cancel_context : NULL;
+        decode_budget_push(&budget, &saved_budget);
         status = qwimage_sequence_decode_frame(data, size, frame_index, &page);
+        decode_budget_pop(&saved_budget);
         decode_cancel_fn = previous_fn;
         decode_cancel_context = previous_context;
     }
