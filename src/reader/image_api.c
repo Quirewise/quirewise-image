@@ -96,6 +96,37 @@ static int decode_cancelled(const QwImagePixelsDecodeOptions *options)
            options->cancel(options->cancel_context) != 0;
 }
 
+/* M6-3 enabler: the cancel hook and composition counter of the current
+ * public decode call.  Thread-local; installed only around the codec call so
+ * codec/compose loops can poll without public signature changes. */
+static _Thread_local QwImagePixelsCancelFn decode_cancel_fn;
+static _Thread_local void *decode_cancel_context;
+static _Thread_local uint64_t decode_composed_frames;
+
+int qwimage_decode_cancel_poll(void)
+{
+    QwImagePixelsCancelFn fn = decode_cancel_fn;
+    if (fn == NULL) {
+        return 0;
+    }
+    return fn(decode_cancel_context) != 0;
+}
+
+void qwimage_decode_accounting_reset(void)
+{
+    decode_composed_frames = 0u;
+}
+
+void qwimage_decode_accounting_composed(void)
+{
+    ++decode_composed_frames;
+}
+
+uint64_t qwimage_decode_accounting_composed_count(void)
+{
+    return decode_composed_frames;
+}
+
 /* Validates a decoded page against the pixel contract and moves its pixel
  * buffer into out_image.  On success page->data is set to NULL; on failure
  * the caller still owns and releases the page. */
@@ -175,7 +206,16 @@ static QwStatus pixels_decode_impl(const void *data, size_t size,
     if (decode_cancelled(options)) {
         return QW_STATUS_ERR_CANCELLED;
     }
-    status = (QwStatus)qwimage_decode_page(data, size, &page);
+    qwimage_decode_accounting_reset();
+    {
+        QwImagePixelsCancelFn previous_fn = decode_cancel_fn;
+        void *previous_context = decode_cancel_context;
+        decode_cancel_fn = options != NULL ? options->cancel : NULL;
+        decode_cancel_context = options != NULL ? options->cancel_context : NULL;
+        status = (QwStatus)qwimage_decode_page(data, size, &page);
+        decode_cancel_fn = previous_fn;
+        decode_cancel_context = previous_context;
+    }
     if (status != QW_STATUS_OK) {
         return status;
     }
@@ -313,7 +353,16 @@ static QwStatus pixels_decode_frame_impl(
     if (decode_cancelled(options)) {
         return QW_STATUS_ERR_CANCELLED;
     }
-    status = qwimage_sequence_decode_frame(data, size, frame_index, &page);
+    qwimage_decode_accounting_reset();
+    {
+        QwImagePixelsCancelFn previous_fn = decode_cancel_fn;
+        void *previous_context = decode_cancel_context;
+        decode_cancel_fn = options != NULL ? options->cancel : NULL;
+        decode_cancel_context = options != NULL ? options->cancel_context : NULL;
+        status = qwimage_sequence_decode_frame(data, size, frame_index, &page);
+        decode_cancel_fn = previous_fn;
+        decode_cancel_context = previous_context;
+    }
     if (status != QW_STATUS_OK) {
         return status;
     }

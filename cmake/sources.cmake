@@ -12,6 +12,9 @@ set(QW_IMAGE_REGISTRY_SOURCES
 
 set(QW_IMAGE_READER_SOURCES
     src/reader/image_api.c
+    src/reader/image_info.c
+    src/reader/image_browse.c
+    src/reader/image_frame_info.c
     src/reader/image_decode.c
     src/reader/image_reader.c)
 

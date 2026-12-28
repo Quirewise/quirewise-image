@@ -218,6 +218,7 @@ static int gif_lzw_decode(QwGifSubblocks *reader,
     int old_code = -1;
     uint8_t first_char = 0u;
     size_t written = 0u;
+    size_t next_poll = 16384u;
     int saw_end = 0;
 
     if (minimum_code_size < 2u || minimum_code_size > 8u) {
@@ -234,6 +235,12 @@ static int gif_lzw_decode(QwGifSubblocks *reader,
         size_t stack_size = 0u;
         int rc;
 
+        if (written >= next_poll) {
+            if (qwimage_decode_cancel_poll()) {
+                return QW_STATUS_ERR_CANCELLED;
+            }
+            next_poll += 16384u;
+        }
         if (!gif_subblock_read_code(reader, code_size, &code)) {
             return QW_STATUS_ERR_FORMAT;
         }
@@ -322,26 +329,37 @@ static int gif_make_row_order(uint16_t height,
     return count == height ? QW_STATUS_OK : QW_STATUS_ERR_FORMAT;
 }
 
-static void gif_fill_canvas(uint8_t *pixels,
-                            size_t pixel_count,
+/* The working canvas is RGBA8 with the straight-alpha convention of the
+ * reference decoder: the logical-screen background colour is the RGB under
+ * alpha 0, a transparent palette index leaves the canvas untouched, and a
+ * painted index sets alpha 255.  At the requested frame the result is the
+ * canvas as RGBA32 when any pixel is non-opaque, else RGB24 (the historical
+ * output for fully opaque GIFs). */
+static void gif_fill_canvas(uint8_t *pixels, size_t pixel_count,
                             const uint8_t color[3])
 {
     for (size_t i = 0u; i < pixel_count; ++i) {
-        pixels[i * 3u] = color[0];
-        pixels[i * 3u + 1u] = color[1];
-        pixels[i * 3u + 2u] = color[2];
+        pixels[i * 4u] = color[0];
+        pixels[i * 4u + 1u] = color[1];
+        pixels[i * 4u + 2u] = color[2];
+        pixels[i * 4u + 3u] = 0u;
     }
 }
 
 static void gif_clear_rectangle(uint8_t *pixels, uint32_t screen_width,
                                 uint32_t left, uint32_t top, uint32_t width,
-                                uint32_t height, const uint8_t color[3]) {
+                                uint32_t height, const uint8_t color[3],
+                                uint8_t alpha) {
     uint32_t y;
     for (y = 0u; y < height; y++) {
-        size_t offset = ((size_t)(top + y) * screen_width + left) * 3u;
+        size_t offset = ((size_t)(top + y) * screen_width + left) * 4u;
         size_t x;
         for (x = 0u; x < width; x++) {
-            memcpy(pixels + offset + (size_t)x * 3u, color, 3u);
+            uint8_t *p = pixels + offset + (size_t)x * 4u;
+            p[0] = color[0];
+            p[1] = color[1];
+            p[2] = color[2];
+            p[3] = alpha;
         }
     }
 }
@@ -360,7 +378,8 @@ static int gif_decode_image_into(const uint8_t *bytes,
                                  uint32_t *out_left,
                                  uint32_t *out_top,
                                  uint32_t *out_width,
-                                 uint32_t *out_height)
+                                 uint32_t *out_height,
+                                 uint8_t *out_disposal_color)
 {
     uint16_t left;
     uint16_t top;
@@ -445,14 +464,19 @@ static int gif_decode_image_into(const uint8_t *bytes,
             uint32_t x = (uint32_t)(i % frame_width);
             uint32_t y = row_order[i / frame_width];
             uint8_t *destination;
+            if ((i & 0x3fffu) == 0u && qwimage_decode_cancel_poll()) {
+                rc = QW_STATUS_ERR_CANCELLED;
+                goto cleanup;
+            }
             if (index >= palette_entries) {
                 rc = QW_STATUS_ERR_FORMAT;
                 goto cleanup;
             }
             if (transparent && index == transparent_index) continue;
             destination = canvas +
-                ((size_t)(top + y) * screen_width + left + x) * 3u;
+                ((size_t)(top + y) * screen_width + left + x) * 4u;
             memcpy(destination, palette + (size_t)index * 3u, 3u);
+            destination[3] = 255u;
         }
     }
 
@@ -460,6 +484,13 @@ static int gif_decode_image_into(const uint8_t *bytes,
     if (out_top != NULL) *out_top = top;
     if (out_width != NULL) *out_width = frame_width;
     if (out_height != NULL) *out_height = frame_height;
+    if (out_disposal_color != NULL) {
+        if (transparent && transparent_index < palette_entries)
+            memcpy(out_disposal_color,
+                   palette + (size_t)transparent_index * 3u, 3u);
+        else
+            memset(out_disposal_color, 0, 3u);
+    }
     rc = QW_STATUS_OK;
 
 cleanup:
@@ -552,7 +583,7 @@ int qwimage_gif_decode_frame(const void *data, size_t size,
 
     if (!qwimage_checked_size_mul(screen_width, screen_height,
                                   &screen_pixel_count) ||
-        !qwimage_checked_size_mul(screen_pixel_count, 3u, &output_size)) {
+        !qwimage_checked_size_mul(screen_pixel_count, 4u, &output_size)) {
         return QW_STATUS_ERR_FORMAT;
     }
     canvas = (uint8_t *)malloc(output_size ? output_size : 1u);
@@ -561,8 +592,13 @@ int qwimage_gif_decode_frame(const void *data, size_t size,
 
     while (position < size) {
         uint8_t marker = bytes[position++];
+        if (qwimage_decode_cancel_poll()) {
+            rc = QW_STATUS_ERR_CANCELLED;
+            goto cleanup;
+        }
         if (marker == GIF_IMAGE_SEPARATOR) {
             uint32_t left = 0u, top = 0u, width = 0u, height = 0u;
+            uint8_t disposal_color[3] = {0u, 0u, 0u};
             int is_target = frame == frame_index;
             if (!is_target && disposal == 3u) {
                 previous = (uint8_t *)malloc(output_size ? output_size : 1u);
@@ -576,21 +612,61 @@ int qwimage_gif_decode_frame(const void *data, size_t size,
                 bytes, size, &position, global_palette,
                 global_palette_entries, control_seen, transparent,
                 transparent_index, screen_width, screen_height, canvas,
-                &left, &top, &width, &height);
+                &left, &top, &width, &height, disposal_color);
             if (rc != QW_STATUS_OK) goto cleanup;
+            qwimage_decode_accounting_composed();
             if (is_target) {
-                out_page->data = canvas;
-                out_page->size = output_size;
-                out_page->kind = QW_PAGE_IMAGE_RGB24;
+                size_t pixel_index;
+                int any_alpha = 0;
+                for (pixel_index = 0u; pixel_index < screen_pixel_count;
+                     ++pixel_index) {
+                    if (canvas[pixel_index * 4u + 3u] != 255u) {
+                        any_alpha = 1;
+                        break;
+                    }
+                }
+                if (any_alpha) {
+                    out_page->data = canvas;
+                    out_page->size = output_size;
+                    out_page->kind = QW_PAGE_IMAGE_RGBA32;
+                    canvas = NULL;
+                } else {
+                    size_t rgb_size = 0u;
+                    uint8_t *rgb;
+                    if (!qwimage_checked_size_mul(screen_pixel_count, 3u,
+                                                  &rgb_size)) {
+                        rc = QW_STATUS_ERR_FORMAT;
+                        goto cleanup;
+                    }
+                    rgb = (uint8_t *)malloc(rgb_size ? rgb_size : 1u);
+                    if (rgb == NULL) {
+                        rc = QW_STATUS_ERR_OUT_OF_MEMORY;
+                        goto cleanup;
+                    }
+                    for (pixel_index = 0u; pixel_index < screen_pixel_count;
+                         ++pixel_index) {
+                        rgb[pixel_index * 3u] = canvas[pixel_index * 4u];
+                        rgb[pixel_index * 3u + 1u] = canvas[pixel_index * 4u + 1u];
+                        rgb[pixel_index * 3u + 2u] = canvas[pixel_index * 4u + 2u];
+                    }
+                    free(canvas);
+                    canvas = NULL;
+                    out_page->data = rgb;
+                    out_page->size = rgb_size;
+                    out_page->kind = QW_PAGE_IMAGE_RGB24;
+                }
                 out_page->width = screen_width;
                 out_page->height = screen_height;
-                canvas = NULL;
                 rc = QW_STATUS_OK;
                 goto cleanup;
             }
             if (disposal == 2u) {
-                gif_clear_rectangle(canvas, screen_width, left, top, width,
-                                    height, background);
+                if (transparent)
+                    gif_clear_rectangle(canvas, screen_width, left, top, width,
+                                        height, disposal_color, 0u);
+                else
+                    gif_clear_rectangle(canvas, screen_width, left, top, width,
+                                        height, background, 255u);
             } else if (disposal == 3u && previous != NULL) {
                 memcpy(canvas, previous, output_size);
             }
@@ -694,6 +770,68 @@ int qwimage_gif_decode_page(const void *data, size_t size,
     return qwimage_gif_decode_frame(data, size, 0u, out_page);
 }
 
+/* Image-descriptor rectangle of GIF frame `frame_index` without decoding. */
+int qwimage_gif_frame_rect(const uint8_t *data, size_t size,
+                           size_t frame_index, uint32_t *out_left,
+                           uint32_t *out_top, uint32_t *out_width,
+                           uint32_t *out_height)
+{
+    size_t position = GIF_HEADER_SIZE;
+    size_t frame = 0u;
+    int control_seen = 0;
+    int transparent = 0;
+    uint8_t transparent_index = 0u;
+    uint8_t disposal = 0u;
+    uint16_t delay_centiseconds = 0u;
+    uint16_t loop_count = 0u;
+    int has_loop = 0;
+    if (!data || !size || !out_left || !out_top || !out_width || !out_height)
+        return QW_STATUS_ERR_INVALID_ARGUMENT;
+    *out_left = *out_top = *out_width = *out_height = 0u;
+    if (!gif_signature(data, size) || size < GIF_HEADER_SIZE)
+        return QW_STATUS_ERR_FORMAT;
+    if (!qwimage_read_u16_le(data + 6u) || !qwimage_read_u16_le(data + 8u))
+        return QW_STATUS_ERR_FORMAT;
+    if (data[10u] & 0x80u) {
+        size_t entries = (size_t)1u << ((unsigned)(data[10u] & 0x07u) + 1u);
+        if (entries > (size - position) / 3u) return QW_STATUS_ERR_FORMAT;
+        position += entries * 3u;
+    }
+    while (position < size) {
+        uint8_t marker = data[position++];
+        if (marker == GIF_IMAGE_SEPARATOR) {
+            if (frame == frame_index) {
+                if (position + 9u > size) return QW_STATUS_ERR_FORMAT;
+                *out_left = qwimage_read_u16_le(data + position);
+                *out_top = qwimage_read_u16_le(data + position + 2u);
+                *out_width = qwimage_read_u16_le(data + position + 4u);
+                *out_height = qwimage_read_u16_le(data + position + 6u);
+                return QW_STATUS_OK;
+            }
+            ++frame;
+            control_seen = 0;
+            transparent = 0;
+            transparent_index = 0u;
+            disposal = 0u;
+            delay_centiseconds = 0u;
+            if (!gif_skip_image_block(data, size, &position))
+                return QW_STATUS_ERR_FORMAT;
+            continue;
+        }
+        if (marker == GIF_EXTENSION_INTRODUCER) {
+            int rc = gif_read_extension(data, size, &position, &control_seen,
+                                        &transparent, &transparent_index,
+                                        &disposal, &delay_centiseconds,
+                                        &loop_count, &has_loop);
+            if (rc != QW_STATUS_OK) return rc;
+            continue;
+        }
+        if (marker == GIF_TRAILER) break;
+        return QW_STATUS_ERR_FORMAT;
+    }
+    return QW_STATUS_ERR_FORMAT;
+}
+
 int qwimage_gif_frame_count(const uint8_t *data, size_t size, size_t *out_count)
 {
     const uint8_t *bytes = data;
@@ -741,5 +879,77 @@ int qwimage_gif_frame_count(const uint8_t *data, size_t size, size_t *out_count)
     }
     if (count == 0u) return QW_STATUS_ERR_FORMAT;
     *out_count = count;
+    return QW_STATUS_OK;
+}
+
+/* Header-level description used by qwimage_pixels_info(): frame count, loop
+ * metadata and whether any Graphic Control Extension declares transparency.
+ * No pixel data is decoded. */
+int qwimage_gif_info(const uint8_t *bytes, size_t size, size_t *out_frame_count,
+                     uint32_t *out_loop_count, int *out_has_loop,
+                     int *out_has_transparency)
+{
+    size_t position = GIF_HEADER_SIZE;
+    uint32_t screen_width;
+    uint32_t screen_height;
+    uint8_t screen_packed;
+    size_t frames = 0u;
+    int control_seen = 0;
+    int transparent = 0;
+    int any_transparency = 0;
+    uint8_t transparent_index = 0u;
+    uint8_t disposal = 0u;
+    uint16_t delay_centiseconds = 0u;
+    uint16_t loop_count = 0u;
+    int has_loop = 0;
+
+    if (!bytes || !out_frame_count || !out_loop_count || !out_has_loop ||
+        !out_has_transparency)
+        return QW_STATUS_ERR_INVALID_ARGUMENT;
+    *out_frame_count = 0u;
+    *out_loop_count = 0u;
+    *out_has_loop = 0;
+    *out_has_transparency = 0;
+    if (!gif_signature(bytes, size) || size < GIF_HEADER_SIZE)
+        return QW_STATUS_ERR_FORMAT;
+    screen_width = qwimage_read_u16_le(bytes + 6u);
+    screen_height = qwimage_read_u16_le(bytes + 8u);
+    screen_packed = bytes[10u];
+    if (!screen_width || !screen_height) return QW_STATUS_ERR_FORMAT;
+    if (screen_packed & 0x80u) {
+        size_t entries = (size_t)1u << ((unsigned)(screen_packed & 0x07u) + 1u);
+        if (entries > (size - position) / 3u) return QW_STATUS_ERR_FORMAT;
+        position += entries * 3u;
+    }
+    while (position < size) {
+        uint8_t marker = bytes[position++];
+        if (marker == GIF_IMAGE_SEPARATOR) {
+            if (transparent) any_transparency = 1;
+            ++frames;
+            if (!gif_skip_image_block(bytes, size, &position))
+                return QW_STATUS_ERR_FORMAT;
+            control_seen = 0;
+            transparent = 0;
+            transparent_index = 0u;
+            disposal = 0u;
+            delay_centiseconds = 0u;
+            continue;
+        }
+        if (marker == GIF_EXTENSION_INTRODUCER) {
+            int rc = gif_read_extension(bytes, size, &position, &control_seen,
+                                        &transparent, &transparent_index,
+                                        &disposal, &delay_centiseconds,
+                                        &loop_count, &has_loop);
+            if (rc != QW_STATUS_OK) return rc;
+            continue;
+        }
+        if (marker == GIF_TRAILER) break;
+        return QW_STATUS_ERR_FORMAT;
+    }
+    if (frames == 0u) return QW_STATUS_ERR_FORMAT;
+    *out_frame_count = frames;
+    *out_loop_count = loop_count;
+    *out_has_loop = has_loop;
+    *out_has_transparency = any_transparency;
     return QW_STATUS_OK;
 }

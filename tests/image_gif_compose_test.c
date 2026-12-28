@@ -72,9 +72,12 @@ static void check_pixel(const QwImagePixels *image, uint32_t x, uint32_t y,
     CHECK(match, label);
 }
 
+/* gif_dispose_4x4.gif decodes to the Pillow-exif-independent RGBA reference:
+ * the logical-screen background colour is the RGB under alpha 0, a
+ * transparent palette index leaves the canvas untouched, disposal 2 restores
+ * transparent black and disposal 3 restores the previous canvas. */
 static void check_frame(const uint8_t *bytes, size_t size, size_t frame,
-                        uint8_t center_r, uint8_t center_g, uint8_t center_b,
-                        int yellow_corner, const char *label) {
+                        const char *label) {
     QwImagePixels image;
     QwStatus status;
     uint32_t x, y;
@@ -90,14 +93,36 @@ static void check_frame(const uint8_t *bytes, size_t size, size_t frame,
     for (y = 0u; y < image.height; y++) {
         for (x = 0u; x < image.width; x++) {
             const int center = x >= 1u && x <= 2u && y >= 1u && y <= 2u;
-            const int corner = x == 0u && y == 0u;
-            if (center) {
-                check_pixel(&image, x, y, center_r, center_g, center_b,
-                            label);
-            } else if (corner && yellow_corner) {
-                check_pixel(&image, x, y, 240u, 210u, 20u, label);
+            const uint8_t *p;
+            CHECK(image.format == QWIMAGE_PIXEL_RGBA32 && image.pixels != NULL,
+                  label);
+            if (image.format != QWIMAGE_PIXEL_RGBA32 || image.pixels == NULL)
+                break;
+            p = image.pixels + (size_t)y * image.stride + (size_t)x * 4u;
+            if (frame == 0u) {
+                CHECK(p[0] == 220u && p[1] == 30u && p[2] == 30u &&
+                          p[3] == 0u, label);
+            } else if (frame == 1u) {
+                if (center)
+                    CHECK(p[0] == 30u && p[1] == 60u && p[2] == 220u &&
+                              p[3] == 255u, label);
+                else
+                    CHECK(p[0] == 220u && p[1] == 30u && p[2] == 30u &&
+                              p[3] == 0u, label);
+            } else if (frame == 2u) {
+                if (center)
+                    CHECK(p[0] == 30u && p[1] == 200u && p[2] == 70u &&
+                              p[3] == 255u, label);
+                else
+                    CHECK(p[0] == 0u && p[1] == 0u && p[2] == 0u &&
+                              p[3] == 0u, label);
             } else {
-                check_pixel(&image, x, y, 220u, 30u, 30u, label);
+                if (x == 0u && y == 0u)
+                    CHECK(p[0] == 240u && p[1] == 210u && p[2] == 20u &&
+                              p[3] == 255u, label);
+                else
+                    CHECK(p[0] == 0u && p[1] == 0u && p[2] == 0u &&
+                              p[3] == 0u, label);
             }
         }
     }
@@ -119,14 +144,10 @@ int main(void) {
     status = qwimage_pixels_frame_count(bytes, size, &count);
     CHECK(status == QW_STATUS_OK && count == 4u,
           "disposal fixture reports four frames");
-    check_frame(bytes, size, 0u, 220u, 30u, 30u, 0,
-                "frame 0 red background");
-    check_frame(bytes, size, 1u, 30u, 60u, 220u, 0,
-                "frame 1 blue rectangle over red");
-    check_frame(bytes, size, 2u, 30u, 200u, 70u, 0,
-                "frame 2 disposal 2 restored background before green");
-    check_frame(bytes, size, 3u, 220u, 30u, 30u, 1,
-                "frame 3 disposal 3 restored red, yellow corner present");
+    check_frame(bytes, size, 0u, "frame 0 background colour under alpha 0");
+    check_frame(bytes, size, 1u, "frame 1 blue rectangle over transparent");
+    check_frame(bytes, size, 2u, "frame 2 disposal 2 restores transparent black");
+    check_frame(bytes, size, 3u, "frame 3 disposal 3 restores previous canvas");
     {
         size_t frame;
         for (frame = 0u; frame < count; frame++) {

@@ -99,6 +99,9 @@ int qwimage_tiff_decode_page(const uint8_t *data, size_t size,
     case QW_TIFF_PIXEL_RGB24:
         kind = QW_PAGE_IMAGE_RGB24;
         break;
+    case QW_TIFF_PIXEL_RGBA32:
+        kind = QW_PAGE_IMAGE_RGBA32;
+        break;
     default:
         qwtiff_image_free(&decoded);
         return QW_STATUS_ERR_FORMAT;

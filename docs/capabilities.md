@@ -72,8 +72,8 @@ The multi-page/frame/layer index each format exposes through
 | `png` | `.png` | magic | yes | Colour types 0/2/3/4/6, bit depths 1/2/4/8/16, Adam7, tRNS; CRC validated; alpha/tRNS → straight RGBA32 (never composited to white); 16→8 rounding. The static PNG decoder ignores APNG chunks and returns the default image; APNG animation frames are exposed through the `apng` read entry / frame API. |
 | `jpg` | `.jpg`, `.jpeg`, `.jpe` | magic | yes | 8-bit baseline and progressive; YCbCr 4:4:4/4:2:2/4:2:0/4:4:0/4:1:1/4:1:0; Adobe CMYK/YCCK; no arithmetic, 12-bit or lossless; write is baseline 4:4:4 Q85. |
 | `bmp` | `.bmp` | magic | yes | BI_RGB, BI_BITFIELDS, BI_RLE8, BI_RLE4; write is 24-bit BGR bottom-up, 54-byte header. |
-| `tiff` | `.tif`, `.tiff` | magic (classic + BigTIFF) | yes | **Standalone `quirewise-tiff` package** via `src/adapters/tiff_adapter.c`; in-tree decoder/writer removed. Classic TIFF and BigTIFF, little/big endian; strips/tiles; NONE/PackBits/LZW/Deflate(8, 32946)/CCITT G3 1D+2D/G4/JPEG(6, 7, JPEGTables, CMYK+JPEG); 1/2/4/8/16/32-bit integer and 16/32/64-bit float samples; predictors 1/2/3; FillOrder 1/2; palette/CMYK/YCbCr/Orientation 1–8; output upright 8-bit GRAY8/RGB24. Alpha is composited over white with the historical formula: `ExtraSamples=1` → `(c*a+255*(255-a)+127)/255`; `ExtraSamples=2` → `c+(255-a)` clamped. No straight RGBA32. **Multi-page**: page index = IFD chain order `0..N-1`; each page independently sized/oriented. Errors: bad/truncated header, directory or strip table → `FORMAT`; corrupt compressed strip → `DECODE`; cyclic/corrupt IFD chain → `FORMAT` for every page; out-of-range page → `INVALID_ARGUMENT`; unsupported subset → `UNSUPPORTED`; limits → `RESOURCE_LIMIT`. **Write**: classic little-endian single strip, Deflate (tag 8) when it shrinks the strip else NONE; GRAY8/RGB24; RGBA32 → `UNSUPPORTED`; TIFF-package limits ≤32768 per side / ≤20,000,000 pixels. Multi-page write is available via `qwtiff_encode_pages` directly (not in the public Image encode ABI yet) and reads back through Image. Unsupported: JPEG write, alpha/palette/CMYK/YCbCr/float write, PlanarConfiguration=2, 12-bit read, 16-bit output decode API, SubIFD, ICC, JPEG arithmetic/12-bit/lossless, large-file limits — see `quirewise-tiff` `docs/capabilities.md` X01–X21. |
-| `gif` | `.gif` | magic | yes | LZW; global/local palettes; transparency; interlacing; each frame decoded against the screen background without cross-frame composition/disposal (extension backlog; index semantics are documented below); write is single-frame GIF. |
+| `tiff` | `.tif`, `.tiff` | magic (classic + BigTIFF) | yes | **Standalone `quirewise-tiff` package** via `src/adapters/tiff_adapter.c`; in-tree decoder/writer removed. Classic TIFF and BigTIFF, little/big endian; strips/tiles; NONE/PackBits/LZW/Deflate(8, 32946)/CCITT G3 1D+2D/G4/JPEG(6, 7, JPEGTables, CMYK+JPEG); 1/2/4/8/16/32-bit integer and 16/32/64-bit float samples; predictors 1/2/3; FillOrder 1/2; palette/CMYK/YCbCr/Orientation 1–8; output upright 8-bit GRAY8/RGB24, plus straight RGBA32 for pages with `ExtraSamples=2` (unassociated alpha): stored RGB is copied verbatim and alpha is the fourth byte (`output_channels=4`, `QwTiffPixelFormat RGBA32`). `ExtraSamples=1` (associated alpha) still composites over white with the historical formula `(c*a+255*(255-a)+127)/255` to GRAY8/RGB24. No alpha write. **Multi-page**: page index = IFD chain order `0..N-1`; each page independently sized/oriented. Errors: bad/truncated header, directory or strip table → `FORMAT`; corrupt compressed strip → `DECODE`; cyclic/corrupt IFD chain → `FORMAT` for every page; out-of-range page → `INVALID_ARGUMENT`; unsupported subset → `UNSUPPORTED`; limits → `RESOURCE_LIMIT`. **Write**: classic little-endian single strip, Deflate (tag 8) when it shrinks the strip else NONE; GRAY8/RGB24; RGBA32 → `UNSUPPORTED`; TIFF-package limits ≤32768 per side / ≤20,000,000 pixels. Multi-page write is available via `qwtiff_encode_pages` directly (not in the public Image encode ABI yet) and reads back through Image. Unsupported: JPEG write, alpha/palette/CMYK/YCbCr/float write, PlanarConfiguration=2, 12-bit read, 16-bit output decode API, SubIFD, ICC, JPEG arithmetic/12-bit/lossless, large-file limits — see `quirewise-tiff` `docs/capabilities.md` X01–X21. |
+| `gif` | `.gif` | magic | yes | LZW; global/local palettes; interlacing; transparency preserved as straight alpha. `decode_frame(i)` composes frames on a logical-screen canvas with partial-frame offsets, transparent-index skipping, disposal 2 (background) and disposal 3 (previous); it returns RGBA32 when any composed pixel is non-opaque and RGB24 when the frame is fully opaque. Disposal 2 fills transparent pixels with the palette entry of the frame's transparency index (alpha 0); the initial canvas uses the logical-screen background colour under alpha 0. Public timing/loop data via `qwimage_pixels_animation_timing`; write is single-frame GIF (multi-frame via `qwimage_pixels_encode_gif_animation`). |
 | `webp` | `.webp` | magic (RIFF/WEBP) | yes | Standalone `quirewise-webp` package. Static VP8 key frames (8-bit), VP8L lossless, ALPH (raw/lossless, filters 0–3); still decode preserves alpha: straight RGBA32 when alpha is present, RGB24 otherwise (never composited to white); write is static lossless VP8L from GRAY8/RGB24/RGBA32. Animated containers: the still verb returns `UNSUPPORTED` (no silent frame drop); `frame_count` = ANMF frame count and `decode_frame(i)` returns the composited canvas in display order (`RGBA32` when any composited pixel is non-opaque, else `RGB24`); the provider exposes one Fixed page per frame with `metadata.page_count == fixed.page_count`; canvas, per-frame duration/rectangle/blend/dispose, loop and background are available through the internal `qwimage_webp_animation_*` sequence hooks (IR duration fields are not yet exposed through the Core IR). No VP8 inter frames, 10/12-bit, lossy encode, animation encode or metadata payloads. |
 | `jp2` | `.jp2`, `.j2k`, `.j2c`, `.jpf`, `.jpx` | magic | no | JP2 container/raw codestream; tiles/precincts/MQ/5-3 and 9-7; 8-bit Gray/RGB24 output (16→8); first resolution only; partial ICC/palette; alpha returns RGBA32 without distinguishing premultiplied cdef; no encode. |
 | `psd` | `.psd` | magic | no | 8/16-bit RGB, Photoshop-inverted CMYK, Lab, gray; ZIP and other compressions; composite plus N layers exposed through frame indices (index 0 composite, 1..N layers); no write. |
@@ -249,8 +249,10 @@ Their remaining gaps are tracked below and in the `quirewise-webp` /
   and covered by `image_apng_compose_test`. Remaining backlog: APNG writing,
   frame delay/loop metadata in the Core document IR (public
   `qwimage_pixels_animation_timing` exists).
-- **GIF**: cross-frame composition/disposal, public timing and multi-page
-  provider pages are implemented; `qwimage_pixels_encode_gif_animation`
+- **GIF**: cross-frame composition/disposal, transparent-index straight
+  alpha (RGBA32 when any composed pixel is non-opaque, RGB24 otherwise),
+  public timing and multi-page provider pages are implemented;
+  `qwimage_pixels_encode_gif_animation`
   writes a GRAY8/RGB24 full-canvas animated GIF89a with fixed palette,
   centisecond delays and NETSCAPE2.0 loop count. Remaining backlog: GIF
   transparency/local palettes/optimized disposal in the animation encoder.
@@ -301,9 +303,311 @@ Their remaining gaps are tracked below and in the `quirewise-webp` /
   animation/preview, crop/blend, loop filter and orientation other than 1 are
   rejected; 10/12-bit and native 16-bit output are not exposed by Image; no
   Image write target.
-- **PNG/WebP/GIF alpha policy**: PNG and WebP preserve straight RGBA32; GIF
-  still composites alpha onto white; JP2 alpha is passed through without
-  unpremultiplying.
+- **PNG/WebP/GIF alpha policy**: PNG, WebP and GIF preserve straight RGBA32
+  (GIF returns RGBA32 only when the composed frame has a non-opaque pixel,
+  else RGB24); JP2 alpha is passed through without unpremultiplying.
 - **Sample depth**: every decode output is 8-bit per channel; higher bit
   depths are reduced by the codec's documented rounding rule.
 - **No colour management** is performed by Image.
+
+## 6. M6-1 browse additions (ABI v1, additive)
+
+All previous declarations and semantics are unchanged. `pixels.h` now also
+declares read-only helpers for browsing; they do not alter any decode, encode,
+provider or Core behaviour.
+
+### 6.1 Parse-only description: `qwimage_pixels_info[_from]`
+
+`qwimage_pixels_info(data, size, &info)` describes encoded bytes without
+allocating or decoding pixels. `qwimage_pixels_info_from(reader, &info)` does
+the same through a positional `QwImagePixelsReader` (exact `size` plus
+`read_at(context, offset, dst, len, &got)`); it materialises the range through
+the reader, never asks past `size`, counts `bytes_requested`/`bytes_read` and
+applies these rules: a host error is returned as `QW_STATUS_ERR_IO`; a short
+read inside the declared range is `QW_STATUS_ERR_IO`; a stream that ends before
+its declared size is classified `CORRUPT`. `qwimage_pixels_reader_read_all`
+exposes the same materialisation to callers that need the bytes.
+
+`QwImagePixelsInfo.detect` is `UNKNOWN`, `SUPPORTED`, `KNOWN_UNSUPPORTED` or
+`CORRUPT`; the call returns `QW_STATUS_OK` whenever classification completed.
+The info path covers **PNG/APNG, JPEG, GIF, WebP and TIFF**. Every other
+registered Image format is `KNOWN_UNSUPPORTED` (its registry id is returned,
+the remaining fields stay zero). A recognised browse format with a malformed
+or truncated header is `CORRUPT`; empty input is `CORRUPT`. A header with
+valid dimensions larger than the decoder limits (e.g. a 100000 x 100000 PNG
+IHDR) is `SUPPORTED` with those dimensions so the caller can apply its own
+limit before decoding.
+
+Fields: stored `width`/`height`; `display_width`/`display_height` after
+orientation; raw `orientation` tag (0 absent), `orientation_applied` (1 when
+the decoder already returns upright pixels: TIFF/HEIF; 0 for JPEG whose EXIF
+tag the caller applies: TIFF is the only info-supported decoder that applies
+orientation itself; HEIF is outside the info path); `bit_depth`; source
+`channels`; `out_format` (the
+`QwImagePixelFormat` the default decode returns); `alpha` semantics and
+`alpha_preserved`; `sequence_kind`; `default_role`; `has_cover`;
+`frame_count` (indices of `qwimage_pixels_decode_frame`); `animation_frame_count`;
+`page_count`; `layer_count`; `has_loop`/`loop_count`; `operations` bits
+(`DECODE`, `FRAME`, `TIMING`, `REDUCED_SCALE` for JPEG, `ORIENTATION` when a
+non-default tag is present; `EMBEDDED_THUMB` and `REGION_NATIVE` are never
+set in this version).
+
+APNG: `format` is `apng` when an `acTL` chunk is present; `frame_count` and
+`animation_frame_count` are `acTL.num_frames`. When the first `fcTL` follows
+`IDAT` the default image is a cover outside the animation:
+`has_cover=1`, `default_role=COVER`, and `frame_count` still counts only the
+animation frames (the cover is the default decode verb). Otherwise
+`default_role=ANIMATION_FRAME`. `has_loop` is always 1 for APNG and
+`loop_count` is `num_plays` (0 = infinite). `acTL` count/frame mismatch or a
+missing `IEND` is `CORRUPT`.
+
+`qwimage_pixels_frame_info[_from]` reports per-frame facts without decoding:
+`QwImagePixelsFrameInfo` {kind `DEFAULT/COVER/ANIMATION/PAGE/LAYER/COMPOSITE`,
+display width/height, stored width/height, frame-rect offset and size, delay
+and loop facts}. `frame_index` values are `0..frame_count-1`;
+`QWIMAGE_PIXELS_DEFAULT_FRAME` (0xffffffff) selects the default/cover image.
+TIFF pages report their own dimensions (the frozen corpus gives 6x4, 3x5 and
+8x2); APNG frames report their `fcTL` bounding box and delays; animated WebP
+reports its ANMF rectangle/duration; GIF reports its image descriptor
+rectangle and delays. Single images report `DEFAULT` with the display
+dimensions. GIF `offset_x/offset_y/rect_*` come from the frame descriptor.
+
+### 6.2 EXIF orientation, resampling and thumbnails
+
+`qwimage_pixels_apply_orientation(image, exif)` applies EXIF 1..8 in place with
+the Pillow `ImageOps.exif_transpose` mapping (2 flip left-right, 3 rotate 180,
+4 flip top-bottom, 5 transpose, 6 rotate 90 CW, 7 transverse, 8 rotate 90 CCW;
+5..8 swap width/height). Bytes (RGB/gray, and straight RGBA including RGB
+under A=0) move verbatim; no premultiplication or colour change. 0 is a
+no-op; >8 is invalid and leaves the image unchanged.
+
+`qwimage_pixels_resample(src, width, height, format, options, out)` resamples
+the whole image. NEAREST uses the exact integer centre mapping
+`src_x = min(sw-1, floor((2*dx+1)*sw / (2*dw)))`; AREA/BILINEAR use the
+Quirewise Pixel sampler through the private adapter (premultiplied-space
+filtering, straight output). An alpha-bearing source requires RGBA32
+destination. Destination budgets are checked before allocation; cancel is
+polled before and per destination row. No native region/row decode exists:
+`REGION_NATIVE` is never advertised and region work is decode-then-crop.
+
+`qwimage_pixels_decode_thumbnail(data, size, options, out, info)` returns a
+tight top-down RGBA32 straight-alpha thumbnail (GRAY8/RGB24 expanded with
+A=255): contain within `box_width x box_height` on display-oriented dims,
+never upscale, `dst = max(1, floor(dim*f + 0.5))`; default NEAREST mapping is
+the frozen `min(sw-1, floor((2*dx+1)*sw / (2*dst_w)))`. AUTO (default)
+applies the stored orientation; RAW ignores it. The only implemented source
+is `FULL_DECODE_SAMPLED` (one full decode of the selected frame plus
+sampling); REDUCED_DECODE and EMBEDDED are not implemented and never
+reported. `QWIMAGE_PIXELS_DEFAULT_FRAME` selects the default/cover image.
+Output is codec pixel samples only: no ICC, gamma or other colour management
+(`colour_policy = 0`).
+
+`qwimage_pixels_decode_thumbnail_stats` also fills `QwImagePixelsStats`
+(input bytes, decoded pixels/bytes, output bytes, composed frames, decode
+calls). `peak_scratch_bytes` is `UINT64_MAX` with
+`QWIMAGE_PIXELS_STATS_SCRATCH_UNKNOWN`: codec scratch is not accounted.
+`QWIMAGE_PIXELS_STATS_INPUT_EXACT` is set only for reader input.
+
+### 6.3 Known limitations (explicit, per input)
+
+* **GIF transparency is preserved as straight alpha (M6-1).** Transparent
+  indices leave the canvas untouched; the initial canvas and disposal 2 use
+  the frame palette's transparency entry as RGB under alpha 0 (or the
+  logical-screen background for non-transparent frames); a decoded frame is
+  RGBA32 when any pixel is non-opaque and RGB24 otherwise. Info reports
+  `alpha=STRAIGHT` + `alpha_preserved=1` + `out_format=RGBA32` for an input
+  with a transparency flag.
+* **TIFF ExtraSamples: unassociated alpha is preserved, associated is not.**
+  A page with `ExtraSamples=2` (unassociated/straight) decodes to straight
+  RGBA32: RGB is the stored colour and the alpha sample is copied verbatim
+  (no compositing). Info reports `alpha=STRAIGHT`, `alpha_preserved=1`,
+  `out_format=RGBA32` when every alpha page is unassociated.
+  `ExtraSamples=1` (associated) still composites over white to GRAY8/RGB24;
+  if any page is associated, `alpha=ASSOCIATED` and `alpha_preserved=0` for
+  the whole source. The flag is **source-level** (every page is inspected);
+  per-page dimensions come from `qwimage_pixels_frame_info`. `channels` /
+  `bit_depth` are page-0 header values (a straight-alpha page has
+  `channels=4`). `alpha_preserved=1` means no extra sample is lost.
+* JPEG EXIF orientation is reported raw and never applied by
+  `qwimage_pixels_decode*`; the thumbnail AUTO path applies it (and
+  `qwimage_pixels_apply_orientation` is available to callers). TIFF reports
+  `orientation_applied=1` because its decoder returns upright pixels.
+* `qwimage_pixels_info_from` materialises the declared range through the
+  reader before parsing; prefix-only reads are not implemented in this
+  version.
+* Metadata beyond orientation facts (ICC, XMP, PNG text chunks) is still
+  not exposed; no colour management is performed.
+
+## 7. M6-2 region read (decode-then-crop only)
+
+`pixels.h` adds `QwImagePixelsRegionRequest` + `qwimage_pixels_region_request_init`,
+`QwImagePixelsRegionInfo`, the `QwImagePixelsRegionPath` enum and
+`qwimage_pixels_decode_region` / `_ex` / `_from`. All are additive.
+
+### 7.1 Request and coordinate policy
+
+`frame_index` is `0..frame_count-1`, or `QWIMAGE_PIXELS_DEFAULT_FRAME` for the
+default/cover image (APNG cover). `x,y,width,height` is a nonempty rectangle
+that must fit entirely inside the selected frame in the chosen orientation
+space; it is never clipped. `orientation` is `QWIMAGE_ORIENTATION_POLICY_RAW`
+(default, 0: pixels as the frame decoder returns them — stored orientation for
+JPEG; TIFF/HEIF already return upright pixels and report
+`info.orientation_applied == 1`) or `QWIMAGE_ORIENTATION_POLICY_AUTO` (1:
+apply the EXIF orientation first, so the rectangle addresses
+display-oriented pixels, Pillow `exif_transpose` mapping). RAW never applies
+EXIF. An invalid rectangle, frame index, orientation policy or struct size
+returns `QW_STATUS_ERR_INVALID_ARGUMENT` (Image has no separate OUT_OF_RANGE
+status). Unknown/known-unsupported input returns `UNSUPPORTED`; recognised
+but malformed input returns `FORMAT`. Failures zero the output image.
+
+### 7.2 Path and output
+
+The only path is `QWIMAGE_REGION_PATH_FULL_DECODE_THEN_CROP = 1`. Every
+request decodes the selected frame in full and then copies the rectangle;
+`QWIMAGE_REGION_PATH_NATIVE_REGION` is defined for forward compatibility and
+is **never returned or advertised**. There is no native region/row decoder.
+
+Output is a new tightly packed, top-down, straight RGBA32 raster of exactly
+`width x height` (GRAY8/RGB24 are expanded to RGBA with A=255; RGBA bytes are
+copied verbatim). `RegionInfo` reports `path`, the request `frame_index`,
+`width/height` (== rectangle), `source_width/source_height` (frame dimensions
+the rectangle was cut from), `orientation_applied` (raw tag applied by AUTO;
+RAW reports 0) and `colour_policy = 0` (codec samples, no ICC/gamma).
+
+### 7.3 Budget pre-flight (before codec allocation)
+
+All four limits are optional (0 = no extra cap) and are evaluated from the
+header/frame info **before any codec allocation or decode call**:
+
+* `max_dimension`: both frame dimensions must be `<= max_dimension`;
+* `max_pixels`: full-frame `width*height <= max_pixels`;
+* `max_decoded_bytes`: full-frame `width*height*out_channels <= max_decoded_bytes`
+  (`out_channels` from `info.out_format`: GRAY8 1, RGB24 3, RGBA32 4);
+* `max_output_bytes`: rectangle `width*height*4 <= max_output_bytes`.
+
+Exceeding a limit returns `QW_STATUS_ERR_RESOURCE_LIMIT`, zeroes the output,
+and fills stats with `decode_calls == 0`, `decoded_bytes == 0`,
+`output_bytes == 0` (struct_size/flags/input totals remain). The same input
+can be retried with a smaller rectangle or larger budget. The same values
+are also passed to the underlying decode options (`max_width`, `max_height`,
+`max_pixels`, `max_decoded_bytes`) so the codec-level limits agree.
+
+### 7.4 Stats
+
+On success: `decode_calls = 1`; `decoded_pixels/decoded_bytes` are the full
+decoded frame before cropping (after the optional orientation transform the
+pixel/byte count is unchanged); `output_pixels/output_bytes` are the
+returned rectangle; `composed_frames = frame_index + 1` for an animation
+frame addressed by index, else 0. Input totals/requested/read come from the
+buffer (size; `INPUT_EXACT` not set) or from the reader (`INPUT_EXACT` set,
+counters equal `reader->bytes_requested/bytes_read`). `peak_scratch_bytes` is
+`UINT64_MAX` with `SCRATCH_UNKNOWN` — codec scratch is not accounted.
+
+### 7.5 Coverage and limits
+
+Region reads cover all info-SUPPORTED formats: PNG/APNG (every animation
+frame; the cover via `QWIMAGE_PIXELS_DEFAULT_FRAME`), GIF (composed RGBA32
+frames incl. transparency/disposal), animated WebP frames, TIFF pages
+(per-page dimensions/orientation), JPEG (RAW stored pixels or AUTO display
+pixels). `qwimage_pixels_decode_region_from` materialises the whole reader
+range through `qwimage_pixels_reader_read_all` first (same short-read rules
+and counters as info_from: in-range short → ERR_IO; EOF-short → corrupt),
+then behaves exactly like `_ex`, with reader byte counters in stats.
+
+Not implemented and never claimed: native region/row decode, reduced-scale
+region decode, embedded thumbnails, colour management. Region == crop of
+the SDK's own full decode byte-exact (lead-corpus probe 922 checks; new
+`image_region_test` covers PNG/APNG incl. a generated cover, GIF, animated
+WebP, TIFF pages, JPEG EXIF RAW/AUTO, OOB/overflow rejection, budget
+pre-flight `decode_calls == 0`, the 100000x100000 header-limited PNG and
+reader equality).
+
+## 8. M6-3 prep: cooperative cancellation and measured composition counters
+
+No public signature changed. `qwimage_pixels_decode_ex` /
+`qwimage_pixels_decode_frame_ex` now install a thread-local cancel hook
+(the existing `QwImagePixelsCancelFn`/context) around the codec call; an
+internal `qwimage_decode_cancel_poll()` is called from hot compose loops.
+Outside a public decode call, or with no hook, it returns 0.
+
+Cancel is polled inside:
+
+* APNG frame composition: before each composed frame and after its frame
+  data decode (per frame, so a cancelled animation stops before the next
+  frame);
+* GIF: every frame-walk iteration, the LZW decoder every 16,384 emitted
+  indices, and the frame paint loop every 16,384 pixels;
+* animated WebP: immediately before and after the WebP render call and every
+  65,536 pixels in the alpha scan / RGB24 conversion loop; the render itself
+  is inside the WebP package and is not interruptible there;
+* resampling and region copy already polled per destination row.
+
+The existing before/after checks remain. Cancellation returns
+`QW_STATUS_ERR_CANCELLED`, frees any partial work, and publishes no output
+(`out_image` stays zeroed). Probe on the lead corpus (last frame of each
+animation): callbacks until success 18 (blend/dispose APNG, 5 frames), 9
+(cover APNG frame 1), 16 (both GIFs), 6 (animated WebP), i.e. more than the
+old before/after pair; cancelling at callback 2 or 3 returns CANCELLED with
+`pixels == NULL`.
+
+`QwImagePixelsStats.composed_frames` from thumbnail and region calls is now
+**measured** by the compose loops, not computed from `frame_index + 1`:
+APNG counts successfully composited frames (frame 4 of the 5-frame animation
+→ 5; cover frame 1 → 2; cover default image → 0 because it uses the still
+decode path); GIF counts frames walked and painted (frame 3 → 4); animated
+WebP reports `index + 1` after a successful render (frame 3 → 4). Still
+decode paths report 0. `decode_calls` and `decoded_pixels/bytes` are
+unchanged.
+
+Not done in this prep: external codec row/strip/scan loops (PNG/JPEG/TIFF
+and the PNG frames inside APNG) still poll only before/after the codec
+call; no allocator hooks were added; there is no new public
+decode-with-stats signature (existing thumbnail/region stats carry the
+measured value); no executor/cache. Scratch remains unaccounted
+(`UINT64_MAX`, `SCRATCH_UNKNOWN`).
+
+## 9. M6-4 frozen multi-frame / multi-page capability matrix (corpus v1)
+
+Measured from `qwimage_pixels_info`, `qwimage_pixels_frame_info`,
+`qwimage_pixels_animation_timing` and `decode_frame` after the straight-alpha
+GIF/TIFF changes; evidence `a/m6-4-matrix.json`, `a/m6-4-verification.json`
+(206/206 facts, all 19 animation frames + 3 TIFF pages + cover byte-exact).
+Frame rectangles below are `(offset_x, offset_y, rect_width, rect_height)`
+in the decoded canvas; the lead corpus lists the same rectangle as
+`[x0, y0, x1, y1]` exclusive-end.
+
+| source | format / sequence | frame_count / animation_frame_count / page_count | default_role / has_cover | loop_count / has_loop | frame kinds | delays (ms) | dims, frame rects, output |
+|---|---|---|---|---|---|---|---|
+| anim-blend-dispose-8x6.png | apng / ANIMATION | 5 / 5 / 0 | ANIMATION_FRAME / 0 | 3 / 1 | ANIMATION ×5 | 100, 200, 300, 100, 50 | canvas 8×6; (0,0,8,6),(1,1,4,3),(3,2,4,3),(0,0,8,6),(0,0,3,2); RGBA32 ×5 |
+| cover-plus-anim-8x6.png | apng / ANIMATION | 2 / 2 / 0 | COVER / 1 | 1 / 1 | ANIMATION ×2 | 200, 300 | canvas 8×6; (0,0,8,6),(2,1,4,3); RGBA32 ×2. The default image is a separate 8×6 **cover** (default sentinel frame kind COVER, `has_delay=0`): `decode()` returns the cover byte-exact; the cover is **not** counted in `frame_count` / `animation_frame_count` (2, not 3) |
+| anim-12x8-dispose2.gif | gif / ANIMATION | 4 / 4 / 0 | ANIMATION_FRAME / 0 | 3 / 1 | ANIMATION ×4 | 80, 160, 240, 100 | 12×8; (0,0,12,8) ×4; RGBA32 ×4 (straight alpha) |
+| anim-12x8-optimized.gif | gif / ANIMATION | 4 / 4 / 0 | ANIMATION_FRAME / 0 | 0 / 1 (infinite) | ANIMATION ×4 | 60, 120, 180, 90 | 12×8; (0,0,12,8) ×4; frame 0 RGBA32, frames 1–3 RGB24 (fully opaque; compared to the RGBA reference with A=255) |
+| anim-12x8-lossless.webp | webp / ANIMATION | 4 / 4 / 0 | ANIMATION_FRAME / 0 | 2 / 1 | ANIMATION ×4 | 70, 140, 210, 280 | 12×8; (0,0,12,8) ×4; RGBA32 ×4. The still `decode()` verb returns UNSUPPORTED for animated WebP; use `decode_frame` |
+| pages-3.tif | tiff / PAGES | 3 / 0 / 3 | PAGE / 0 | 0 / 0 | PAGE ×3 | none (`has_delay=0`); `animation_timing` → UNSUPPORTED | pages 6×4, 3×5, 8×2; (0,0,w,h) each; RGBA32, RGBA32, RGB24. ExtraSamples=2 straight alpha preserved; page 2 has no alpha. `animation_frame_count=0` (not an animation) |
+| static PNG / JPEG (and content-identical aliases) | png or jpg / SINGLE | 1 / 0 / 0 | ONLY / 0 | 0 / 0 | DEFAULT ×1 | none (`has_delay=0`) | one image; output format per `info.out_format` (PNG RGBA32/RGB24/GRAY8 as applicable; JPEG RGB24); orientation raw for JPEG with display dims in info |
+
+Corpus classification: 31 inputs → 25 SUPPORTED (18 single-image items:
+6 PNG + 9 JPEG + 3 aliases; 2 APNG, 2 GIF, 1 animated WebP, 1 TIFF),
+5 CORRUPT (`empty.bin`, `png-signature-only.bin`, `truncated.png`,
+`truncated.jpg`, `zero-dim.png`) and 1 UNKNOWN (`unknown.bin`).
+`huge-100000x100000.png` is header-SUPPORTED with those dims but full
+decode without a budget fails; use region/thumbnail limits to refuse it
+pre-flight. Non-animation formats report `animation_timing` UNSUPPORTED and
+`has_loop=0`; static/TIFF frames report `has_delay=0` and kind DEFAULT or
+PAGE.
+
+Blend/dispose evidence: APNG SOURCE/OVER and dispose NONE/BACKGROUND/PREVIOUS,
+GIF disposal/transparency and WebP composition are verified through
+**composed-frame equality** — each decoded frame is byte-exact to the lead
+reference (19/19 animation frames, 3/3 TIFF pages, 1/1 cover); those
+references were produced independently with Pillow applying the container
+blend/dispose rules. Raw per-frame dispose_op/blend_op are not exposed by
+`QwImagePixelsFrameInfo` (its public layout is unchanged); they are only in
+the lead reference metadata used to generate the expected composed pixels.
+The frozen timeline expectation (APNG 100/200/300/100/50 loops 3; cover
+200/300 loops 1; GIF dispose2 80/160/240/100 loops 3; optimized
+60/120/180/90 loops 0 infinite; WebP 70/140/210/280 loops 2; static/TIFF not
+animated) matches the measured facts exactly. Remaining limits: associated
+TIFF alpha (ExtraSamples=1) is still flattened over white;
+`frame_info` exposes no raw blend/dispose fields; still images have no
+timeline (UNSUPPORTED).

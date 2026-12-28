@@ -707,6 +707,10 @@ static QwStatus apng_compose(const uint8_t *bytes, const ApngInfo *info,
         memset(&source_view, 0, sizeof(source_view));
         memset(&overlay, 0, sizeof(overlay));
 
+        if (qwimage_decode_cancel_poll()) {
+            free(canvas);
+            return QW_STATUS_ERR_CANCELLED;
+        }
         if (frame_index < target &&
             frame->dispose_op == APNG_DISPOSE_PREVIOUS) {
             saved = (uint8_t *)malloc(region_bytes);
@@ -727,12 +731,24 @@ static QwStatus apng_compose(const uint8_t *bytes, const ApngInfo *info,
             free(canvas);
             return status;
         }
+        if (qwimage_decode_cancel_poll()) {
+            qwimage_release_page(&frame_page);
+            free(saved);
+            free(canvas);
+            return QW_STATUS_ERR_CANCELLED;
+        }
         status = (QwStatus)qwimage_png_decode_page(png, png_size, &frame_page);
         free(png);
         if (status != QW_STATUS_OK) {
             free(saved);
             free(canvas);
             return status;
+        }
+        if (qwimage_decode_cancel_poll()) {
+            qwimage_release_page(&frame_page);
+            free(saved);
+            free(canvas);
+            return QW_STATUS_ERR_CANCELLED;
         }
         page_format = apng_page_format(frame_page.kind);
         if (frame_page.width != frame->width ||
@@ -800,6 +816,7 @@ static QwStatus apng_compose(const uint8_t *bytes, const ApngInfo *info,
                 }
             }
         }
+        qwimage_decode_accounting_composed();
         free(saved);
     }
     *out_canvas = canvas;

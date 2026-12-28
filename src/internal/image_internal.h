@@ -37,6 +37,13 @@ int qwimage_gif_decode_frame(const void *data, size_t size, size_t frame_index,
 int qwimage_gif_timing(const uint8_t *data, size_t size, size_t frame_index,
                        uint32_t *out_delay_ms, uint32_t *out_loop_count,
                        int *out_has_loop);
+int qwimage_gif_info(const uint8_t *data, size_t size, size_t *out_frame_count,
+                     uint32_t *out_loop_count, int *out_has_loop,
+                     int *out_has_transparency);
+int qwimage_gif_frame_rect(const uint8_t *data, size_t size,
+                           size_t frame_index, uint32_t *out_left,
+                           uint32_t *out_top, uint32_t *out_width,
+                           uint32_t *out_height);
 int qwimage_apng_timing(const uint8_t *data, size_t size, size_t frame_index,
                         uint32_t *out_delay_ms, uint32_t *out_loop_count,
                         int *out_has_loop);
@@ -332,5 +339,15 @@ int qwimage_icon_decode_best(const void *data, size_t size, int kind,
                         QwPageImage *out_page);
 int qwimage_icon_encode_page(const QwPageImage *page, int kind,
                         uint8_t **out_data, size_t *out_size);
+
+/* M6-3 enabler: cooperative cancellation + composition accounting for the
+ * current public decode call.  The context is thread-local and installed by
+ * qwimage_pixels_decode_ex / qwimage_pixels_decode_frame_ex around the
+ * codec call, so codec/compose loops can poll without changing any public
+ * signature.  Outside a decode call (or with no cancel hook) poll returns 0. */
+int qwimage_decode_cancel_poll(void);
+void qwimage_decode_accounting_reset(void);
+void qwimage_decode_accounting_composed(void);
+uint64_t qwimage_decode_accounting_composed_count(void);
 
 #endif
