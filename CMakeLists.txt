@@ -160,11 +160,28 @@ if(NOT TARGET Quirewise::Pixel)
     endif()
 endif()
 
-# Generic pixel transforms (ALG3 Image Phase A) use ImgProc unconditionally.
-# The optional Vision scan backend additionally links Vision.
-find_package(QuirewiseImgproc 0.1 CONFIG REQUIRED)
-if(QW_IMAGE_SCAN_BACKEND_EFFECTIVE STREQUAL "Vision")
-    find_package(QuirewiseVision 0.1 CONFIG REQUIRED)
+# Generic pixel transforms use ImgProc unconditionally. The Vision scan
+# backend additionally links Vision. Both may be supplied as source trees for
+# source-only builds; installed-package builds keep the find_package path.
+if(NOT TARGET Quirewise::Imgproc)
+    if(QUIREWISE_IMGPROC_SOURCE_DIR)
+        set(_qw_image_saved_build_testing ${BUILD_TESTING})
+        set(BUILD_TESTING OFF)
+        add_subdirectory("${QUIREWISE_IMGPROC_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/quirewise-imgproc")
+        set(BUILD_TESTING ${_qw_image_saved_build_testing})
+    else()
+        find_package(QuirewiseImgproc 0.1 CONFIG REQUIRED)
+    endif()
+endif()
+if(QW_IMAGE_SCAN_BACKEND_EFFECTIVE STREQUAL "Vision" AND NOT TARGET Quirewise::Vision)
+    if(QUIREWISE_VISION_SOURCE_DIR)
+        set(_qw_image_saved_build_testing ${BUILD_TESTING})
+        set(BUILD_TESTING OFF)
+        add_subdirectory("${QUIREWISE_VISION_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/quirewise-vision")
+        set(BUILD_TESTING ${_qw_image_saved_build_testing})
+    else()
+        find_package(QuirewiseVision 0.1 CONFIG REQUIRED)
+    endif()
 endif()
 
 # HEIF container plus AVIF (AV1) and HEIC (HEVC) codecs come from the
