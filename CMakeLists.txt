@@ -40,6 +40,7 @@ endif()
 include(CTest)
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
+include(cmake/format-profiles.cmake)
 
 if(NOT TARGET Quirewise::Core)
     if(QUIREWISE_CORE_SOURCE_DIR)
@@ -55,14 +56,14 @@ if(NOT TARGET Quirewise::Types)
         find_package(QuirewiseTypes CONFIG REQUIRED)
     endif()
 endif()
-if(NOT TARGET Quirewise::Deflate)
+if(QW_IMAGE_USE_DEFLATE AND NOT TARGET Quirewise::Deflate)
     if(QUIREWISE_DEFLATE_SOURCE_DIR)
         add_subdirectory("${QUIREWISE_DEFLATE_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/quirewise-deflate")
     else()
         find_package(QuirewiseDeflate CONFIG REQUIRED)
     endif()
 endif()
-if(NOT TARGET Quirewise::Lzma)
+if(QW_IMAGE_USE_LZMA AND NOT TARGET Quirewise::Lzma)
     if(QUIREWISE_LZMA_SOURCE_DIR)
         add_subdirectory("${QUIREWISE_LZMA_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/quirewise-lzma")
     else()
@@ -70,7 +71,7 @@ if(NOT TARGET Quirewise::Lzma)
     endif()
 endif()
 # TIFF/CALS Group 3/4 strips are decoded by the standalone CCITT package.
-if(NOT TARGET Quirewise::Ccitt)
+if(QW_IMAGE_USE_CCITT AND NOT TARGET Quirewise::Ccitt)
     if(QUIREWISE_CCITT_SOURCE_DIR)
         add_subdirectory("${QUIREWISE_CCITT_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/quirewise-ccitt")
     else()
@@ -78,7 +79,7 @@ if(NOT TARGET Quirewise::Ccitt)
     endif()
 endif()
 # MIFF bzip2 payloads come from the standalone bzip2 package.
-if(NOT TARGET Quirewise::Bzip2)
+if(QW_IMAGE_USE_BZIP2 AND NOT TARGET Quirewise::Bzip2)
     if(QUIREWISE_BZIP2_SOURCE_DIR)
         add_subdirectory("${QUIREWISE_BZIP2_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/quirewise-bzip2")
     else()
@@ -86,7 +87,7 @@ if(NOT TARGET Quirewise::Bzip2)
     endif()
 endif()
 # Page rasters are emitted as PNG by the standalone package.
-if(NOT TARGET Quirewise::Png)
+if(QW_IMAGE_PACKAGE_PNG AND NOT TARGET Quirewise::Png)
     if(QUIREWISE_PNG_SOURCE_DIR)
         add_subdirectory("${QUIREWISE_PNG_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/quirewise-png")
     else()
@@ -95,7 +96,7 @@ if(NOT TARGET Quirewise::Png)
 endif()
 
 # Baseline JPEG decoding/encoding come from the standalone package.
-if(NOT TARGET Quirewise::Jpeg)
+if(QW_IMAGE_PACKAGE_JPEG AND NOT TARGET Quirewise::Jpeg)
     if(QUIREWISE_JPEG_SOURCE_DIR)
         add_subdirectory("${QUIREWISE_JPEG_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/quirewise-jpeg")
     else()
@@ -104,7 +105,7 @@ if(NOT TARGET Quirewise::Jpeg)
 endif()
 
 # JPEG 2000 decoding comes from the standalone package.
-if(NOT TARGET Quirewise::Jp2)
+if(QW_IMAGE_PACKAGE_JP2 AND NOT TARGET Quirewise::Jp2)
     if(QUIREWISE_JP2_SOURCE_DIR)
         add_subdirectory("${QUIREWISE_JP2_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/quirewise-jp2")
     else()
@@ -114,7 +115,7 @@ endif()
 
 # TIFF/BigTIFF decoding, single-page encoding and page metadata come from the
 # standalone TIFF package. Image's adapter calls only its public header.
-if(NOT TARGET Quirewise::Tiff)
+if(QW_IMAGE_PACKAGE_TIFF AND NOT TARGET Quirewise::Tiff)
     if(QUIREWISE_TIFF_SOURCE_DIR)
         add_subdirectory("${QUIREWISE_TIFF_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/quirewise-tiff")
     else()
@@ -124,7 +125,7 @@ endif()
 
 # WebP still/animation decoding and lossless encoding come from the standalone
 # package; Image keeps only the adapter and the sequence hooks.
-if(NOT TARGET Quirewise::Webp)
+if(QW_IMAGE_PACKAGE_WEBP AND NOT TARGET Quirewise::Webp)
     if(QUIREWISE_WEBP_SOURCE_DIR)
         add_subdirectory("${QUIREWISE_WEBP_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/quirewise-webp")
     else()
@@ -133,7 +134,7 @@ if(NOT TARGET Quirewise::Webp)
 endif()
 
 # JPEG XL lossless Modular decoding comes from the standalone package.
-if(NOT TARGET Quirewise::Jxl)
+if(QW_IMAGE_PACKAGE_JXL AND NOT TARGET Quirewise::Jxl)
     if(QUIREWISE_JXL_SOURCE_DIR)
         add_subdirectory("${QUIREWISE_JXL_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/quirewise-jxl")
     else()
@@ -159,6 +160,30 @@ if(NOT TARGET Quirewise::Pixel)
     endif()
 endif()
 
+# Generic pixel transforms use ImgProc unconditionally. The Vision scan
+# backend additionally links Vision. Both may be supplied as source trees for
+# source-only builds; installed-package builds keep the find_package path.
+if(NOT TARGET Quirewise::Imgproc)
+    if(QUIREWISE_IMGPROC_SOURCE_DIR)
+        set(_qw_image_saved_build_testing ${BUILD_TESTING})
+        set(BUILD_TESTING OFF)
+        add_subdirectory("${QUIREWISE_IMGPROC_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/quirewise-imgproc")
+        set(BUILD_TESTING ${_qw_image_saved_build_testing})
+    else()
+        find_package(QuirewiseImgproc 0.1 CONFIG REQUIRED)
+    endif()
+endif()
+if(QW_IMAGE_SCAN_BACKEND_EFFECTIVE STREQUAL "Vision" AND NOT TARGET Quirewise::Vision)
+    if(QUIREWISE_VISION_SOURCE_DIR)
+        set(_qw_image_saved_build_testing ${BUILD_TESTING})
+        set(BUILD_TESTING OFF)
+        add_subdirectory("${QUIREWISE_VISION_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/quirewise-vision")
+        set(BUILD_TESTING ${_qw_image_saved_build_testing})
+    else()
+        find_package(QuirewiseVision 0.1 CONFIG REQUIRED)
+    endif()
+endif()
+
 # HEIF container plus AVIF (AV1) and HEIC (HEVC) codecs come from the
 # standalone quirewise-heif package and its installed dependencies
 # (QuirewiseAv1 and quirewise-hevc). The package is always consumed as an
@@ -166,12 +191,16 @@ endif()
 # quirewise-heif first and make all three prefixes reachable through
 # CMAKE_PREFIX_PATH. Image links Quirewise::Heif in shared builds and
 # Quirewise::HeifStatic in static builds.
-find_package(QuirewiseHeif 0.1 CONFIG REQUIRED)
+if(QW_IMAGE_PACKAGE_HEIF)
+    find_package(QuirewiseHeif 0.1 CONFIG REQUIRED)
+endif()
 
 include(cmake/sources.cmake)
 
 add_library(quirewise_image ${QW_LIBRARY_TYPE} ${QW_IMAGE_SOURCES})
 add_library(Quirewise::Image ALIAS quirewise_image)
+target_compile_definitions(quirewise_image PRIVATE
+    ${QW_IMAGE_FORMAT_DEFINITIONS})
 set_target_properties(quirewise_image PROPERTIES
     EXPORT_NAME Image
     POSITION_INDEPENDENT_CODE ON
@@ -184,44 +213,57 @@ target_include_directories(quirewise_image
         "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>"
     PRIVATE
         ${QW_IMAGE_PRIVATE_INCLUDE_DIRS})
-if(QUIREWISE_BUILD_SHARED)
-    # The shared Image DLL links the installed shared dependency packages, so
-    # the public provider API and public headers use the same Core/Types (and
-    # other dependency) DLLs at run time.  Those public dependencies are part
-    # of the target's link interface: a consumer that links only
-    # Quirewise::Image still resolves Core/Types symbols through the
-    # transitively propagated import libraries.  Without this a consumer
-    # calling the public provider functions (qw_read_path,
-    # qw_registry_provider_count, qw_convert_options_init, ...) fails to link
-    # even though it only includes Image's public headers.
-    target_link_libraries(quirewise_image
-        PUBLIC Quirewise::Core
-        PUBLIC Quirewise::Types Quirewise::Deflate Quirewise::Lzma
-        PUBLIC Quirewise::Ccitt
-        PUBLIC Quirewise::Bzip2
-        PUBLIC Quirewise::Png
-        PUBLIC Quirewise::Jpeg
-        PUBLIC Quirewise::Jp2
-        PUBLIC Quirewise::Tiff
-        PUBLIC Quirewise::Webp Quirewise::Jxl
-        PUBLIC Quirewise::Heif
-        PRIVATE Quirewise::Pixel)
-else()
-    target_link_libraries(quirewise_image
-        PUBLIC Quirewise::Core
-        PUBLIC Quirewise::Types Quirewise::Deflate Quirewise::Lzma
-        PUBLIC Quirewise::Ccitt
-        PUBLIC Quirewise::Bzip2
-        PUBLIC Quirewise::Png
-        PUBLIC Quirewise::Jpeg
-        PUBLIC Quirewise::Jp2
-        PUBLIC Quirewise::Tiff
-        PUBLIC Quirewise::Webp Quirewise::Jxl
-        PUBLIC Quirewise::HeifStatic
-        PRIVATE Quirewise::Pixel)
+# Every shipped public dependency is declared as a literal
+# target_link_libraries entry on the package target (no list variable), so
+# static dependency audits see exactly the same direct edge set that CMake
+# links.  The shared Image DLL links the installed shared dependency
+# packages; a consumer linking only Quirewise::Image still resolves the
+# public provider API through the transitively propagated import libraries.
+target_link_libraries(quirewise_image PUBLIC Quirewise::Core Quirewise::Types)
+if(QW_IMAGE_USE_DEFLATE)
+    target_link_libraries(quirewise_image PUBLIC Quirewise::Deflate)
 endif()
+if(QW_IMAGE_USE_LZMA)
+    target_link_libraries(quirewise_image PUBLIC Quirewise::Lzma)
+endif()
+if(QW_IMAGE_USE_CCITT)
+    target_link_libraries(quirewise_image PUBLIC Quirewise::Ccitt)
+endif()
+if(QW_IMAGE_USE_BZIP2)
+    target_link_libraries(quirewise_image PUBLIC Quirewise::Bzip2)
+endif()
+if(QW_IMAGE_PACKAGE_PNG)
+    target_link_libraries(quirewise_image PUBLIC Quirewise::Png)
+endif()
+if(QW_IMAGE_PACKAGE_JPEG)
+    target_link_libraries(quirewise_image PUBLIC Quirewise::Jpeg)
+endif()
+if(QW_IMAGE_PACKAGE_JP2)
+    target_link_libraries(quirewise_image PUBLIC Quirewise::Jp2)
+endif()
+if(QW_IMAGE_PACKAGE_TIFF)
+    target_link_libraries(quirewise_image PUBLIC Quirewise::Tiff)
+endif()
+if(QW_IMAGE_PACKAGE_WEBP)
+    target_link_libraries(quirewise_image PUBLIC Quirewise::Webp)
+endif()
+if(QW_IMAGE_PACKAGE_JXL)
+    target_link_libraries(quirewise_image PUBLIC Quirewise::Jxl)
+endif()
+if(QW_IMAGE_PACKAGE_HEIF)
+    if(QUIREWISE_BUILD_SHARED)
+        target_link_libraries(quirewise_image PUBLIC Quirewise::Heif)
+    else()
+        target_link_libraries(quirewise_image PUBLIC Quirewise::HeifStatic)
+    endif()
+endif()
+target_link_libraries(quirewise_image PRIVATE Quirewise::Pixel)
 if(UNIX)
     target_link_libraries(quirewise_image PRIVATE m)
+endif()
+target_link_libraries(quirewise_image PRIVATE Quirewise::Imgproc)
+if(QW_IMAGE_SCAN_BACKEND_EFFECTIVE STREQUAL "Vision")
+    target_link_libraries(quirewise_image PRIVATE Quirewise::Vision)
 endif()
 
 if(MSVC)
@@ -307,7 +349,15 @@ install(TARGETS ${QW_IMAGE_INSTALL_TARGETS} EXPORT QuirewiseImageTargets
     LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
     RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
 install(FILES include/quirewise/image/image.h include/quirewise/image/pixels.h
+    include/quirewise/image/build.h include/quirewise/image/adapter.h
+    include/quirewise/image/transform.h include/quirewise/image/edit.h
+    include/quirewise/image/precision.h include/quirewise/image/metadata.h
+    include/quirewise/image/apng_write.h
     DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/quirewise/image")
+if(QW_IMAGE_SCAN_BACKEND_EFFECTIVE STREQUAL "Vision")
+    install(FILES include/quirewise/image/scan.h
+        DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/quirewise/image")
+endif()
 if(QUIREWISE_IMAGE_BUILD_IR_DIALECT)
     install(FILES include/quirewise/image/image_ir.h
         DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/quirewise/image")
@@ -320,6 +370,125 @@ install(EXPORT QuirewiseImageTargets
     FILE QuirewiseImageTargets.cmake
     NAMESPACE Quirewise::
     DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/QuirewiseImage")
+
+set(QW_IMAGE_FIND_DEPENDENCIES
+    "find_dependency(QuirewiseCore CONFIG)\nfind_dependency(QuirewiseTypes CONFIG)\n")
+if(QW_IMAGE_USE_DEFLATE)
+    string(APPEND QW_IMAGE_FIND_DEPENDENCIES "find_dependency(QuirewiseDeflate CONFIG)\n")
+endif()
+if(QW_IMAGE_USE_LZMA)
+    string(APPEND QW_IMAGE_FIND_DEPENDENCIES "find_dependency(QuirewiseLzma CONFIG)\n")
+endif()
+if(QW_IMAGE_USE_CCITT)
+    string(APPEND QW_IMAGE_FIND_DEPENDENCIES "find_dependency(QuirewiseCcitt CONFIG)\n")
+endif()
+if(QW_IMAGE_USE_BZIP2)
+    string(APPEND QW_IMAGE_FIND_DEPENDENCIES "find_dependency(QuirewiseBzip2 CONFIG)\n")
+endif()
+if(QW_IMAGE_PACKAGE_PNG)
+    string(APPEND QW_IMAGE_FIND_DEPENDENCIES "find_dependency(QuirewisePng CONFIG)\n")
+endif()
+if(QW_IMAGE_PACKAGE_JPEG)
+    string(APPEND QW_IMAGE_FIND_DEPENDENCIES "find_dependency(QuirewiseJpeg CONFIG)\n")
+endif()
+if(QW_IMAGE_PACKAGE_JP2)
+    string(APPEND QW_IMAGE_FIND_DEPENDENCIES "find_dependency(QuirewiseJp2 CONFIG)\n")
+endif()
+if(QW_IMAGE_PACKAGE_TIFF)
+    string(APPEND QW_IMAGE_FIND_DEPENDENCIES "find_dependency(QuirewiseTiff CONFIG)\n")
+endif()
+if(QW_IMAGE_PACKAGE_WEBP)
+    string(APPEND QW_IMAGE_FIND_DEPENDENCIES "find_dependency(QuirewiseWebp CONFIG)\n")
+endif()
+if(QW_IMAGE_PACKAGE_JXL)
+    string(APPEND QW_IMAGE_FIND_DEPENDENCIES "find_dependency(QuirewiseJxl CONFIG)\n")
+endif()
+string(APPEND QW_IMAGE_FIND_DEPENDENCIES "find_dependency(QuirewisePixel 1.0 CONFIG)\n")
+string(APPEND QW_IMAGE_FIND_DEPENDENCIES "find_dependency(QuirewiseImgproc 0.1 CONFIG)\n")
+if(QW_IMAGE_PACKAGE_HEIF)
+    string(APPEND QW_IMAGE_FIND_DEPENDENCIES "find_dependency(QuirewiseHeif 0.1 CONFIG)\n")
+endif()
+if(QW_IMAGE_SCAN_BACKEND_EFFECTIVE STREQUAL "Vision")
+    string(APPEND QW_IMAGE_FIND_DEPENDENCIES "find_dependency(QuirewiseVision 0.1 CONFIG)\n")
+endif()
+
+function(_qw_image_manifest_list out_list out_var)
+    set(_qw_text "")
+    foreach(_qw_item IN LISTS ${out_list})
+        if(NOT _qw_text STREQUAL "")
+            string(APPEND _qw_text ", ")
+        endif()
+        string(APPEND _qw_text "\"${_qw_item}\"")
+    endforeach()
+    set(${out_var} "${_qw_text}" PARENT_SCOPE)
+endfunction()
+
+set(_qw_manifest_packages Core Types)
+if(QW_IMAGE_USE_DEFLATE)
+    list(APPEND _qw_manifest_packages Deflate)
+endif()
+if(QW_IMAGE_USE_LZMA)
+    list(APPEND _qw_manifest_packages Lzma)
+endif()
+if(QW_IMAGE_USE_CCITT)
+    list(APPEND _qw_manifest_packages Ccitt)
+endif()
+if(QW_IMAGE_USE_BZIP2)
+    list(APPEND _qw_manifest_packages Bzip2)
+endif()
+if(QW_IMAGE_PACKAGE_PNG)
+    list(APPEND _qw_manifest_packages Png)
+endif()
+if(QW_IMAGE_PACKAGE_JPEG)
+    list(APPEND _qw_manifest_packages Jpeg)
+endif()
+if(QW_IMAGE_PACKAGE_JP2)
+    list(APPEND _qw_manifest_packages Jp2)
+endif()
+if(QW_IMAGE_PACKAGE_TIFF)
+    list(APPEND _qw_manifest_packages Tiff)
+endif()
+if(QW_IMAGE_PACKAGE_WEBP)
+    list(APPEND _qw_manifest_packages Webp)
+endif()
+if(QW_IMAGE_PACKAGE_JXL)
+    list(APPEND _qw_manifest_packages Jxl)
+endif()
+if(QW_IMAGE_PACKAGE_HEIF)
+    list(APPEND _qw_manifest_packages Heif)
+endif()
+list(APPEND _qw_manifest_packages Pixel)
+list(APPEND _qw_manifest_packages Imgproc Geometry Color)
+if(QW_IMAGE_SCAN_BACKEND_EFFECTIVE STREQUAL "Vision")
+    list(APPEND _qw_manifest_packages Vision)
+endif()
+set(_qw_manifest_format_list "")
+foreach(_qw_fmt IN LISTS QW_IMAGE_ALL_FORMATS)
+    list(FIND QW_IMAGE_ENABLED_FORMATS "${_qw_fmt}" _qw_manifest_idx)
+    if(NOT _qw_manifest_idx EQUAL -1)
+        list(APPEND _qw_manifest_format_list "${_qw_fmt}")
+    endif()
+endforeach()
+_qw_image_manifest_list(_qw_manifest_format_list QW_IMAGE_MANIFEST_FORMATS)
+_qw_image_manifest_list(QW_IMAGE_ENABLED_TARGETS QW_IMAGE_MANIFEST_TARGETS)
+_qw_image_manifest_list(_qw_manifest_packages QW_IMAGE_MANIFEST_PACKAGES)
+set(_qw_manifest_direct ${_qw_manifest_packages})
+list(REMOVE_ITEM _qw_manifest_direct Core Types Pixel)
+_qw_image_manifest_list(_qw_manifest_direct QW_IMAGE_MANIFEST_DIRECT_DEPS)
+if(QUIREWISE_IMAGE_BUILD_IR_DIALECT)
+    set(_qw_manifest_ir 1)
+else()
+    set(_qw_manifest_ir 0)
+endif()
+# Scan helpers: the retired M7 legacy helpers are no longer built (see
+# cmake/format-profiles.cmake); only the public Vision scan session remains.
+set(_qw_manifest_scan 0)
+set(_qw_manifest_scan_backend "${QW_IMAGE_SCAN_BACKEND_EFFECTIVE}")
+configure_file(
+    cmake/image-build-manifest.json.in
+    "${CMAKE_CURRENT_BINARY_DIR}/image-build-manifest.json" @ONLY)
+install(FILES "${CMAKE_CURRENT_BINARY_DIR}/image-build-manifest.json"
+    DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}/doc/quirewise-image")
 
 configure_package_config_file(
     cmake/QuirewiseImageConfig.cmake.in
@@ -334,7 +503,7 @@ install(FILES
     "${CMAKE_CURRENT_BINARY_DIR}/QuirewiseImageConfigVersion.cmake"
     DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/QuirewiseImage")
 
-if(BUILD_TESTING)
+if(BUILD_TESTING AND QW_IMAGE_BUILD_FULL)
     # Test-only dependency access.  A shared Image exposes only its own
     # headers through the installed interface (the dependency packages are
     # bundled or linked privately), while the in-tree tests exercise the
@@ -434,9 +603,18 @@ if(BUILD_TESTING)
         QUIREWISE_IMAGE_JP2_FIXTURE_DIR="${_qw_image_jp2_data}")
 qw_image_test(quirewise_image_browse_test
 tests/image_browse_test.c)
+qw_image_test(quirewise_image_transform_test tests/image_transform_test.c)
+qw_image_test(quirewise_image_edit_test tests/image_edit_test.c)
+qw_image_test(quirewise_image_edit_angle_test tests/image_edit_angle_test.c)
 qw_image_test(quirewise_image_stream_test tests/image_stream_test.c)
 target_compile_definitions(quirewise_image_stream_test PRIVATE
     QUIREWISE_IMAGE_STREAM_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data/formats")
+qw_image_test(quirewise_image_stream_formats_test tests/image_stream_formats_test.c)
+target_compile_definitions(quirewise_image_stream_formats_test PRIVATE
+    QUIREWISE_IMAGE_STREAM_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data/formats")
+qw_image_test(quirewise_image_precision_test tests/image_precision_test.c)
+target_compile_definitions(quirewise_image_precision_test PRIVATE
+    QUIREWISE_IMAGE_PRECISION_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data/precision")
     target_compile_definitions(quirewise_image_browse_test PRIVATE
         QUIREWISE_IMAGE_BROWSE_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data/formats"
         QUIREWISE_IMAGE_BROWSE_WEBP_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data/webp")
@@ -459,7 +637,11 @@ target_compile_definitions(quirewise_image_stream_test PRIVATE
         tests/image_tiff_adapter_test.c)
     target_compile_definitions(quirewise_image_tiff_adapter_test PRIVATE
         QUIREWISE_IMAGE_TIFF_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data/formats")
-    qw_image_test(quirewise_image_scan_test tests/image_scan_test.c)
+    if(QW_IMAGE_SCAN_BACKEND_EFFECTIVE STREQUAL "Vision")
+        qw_image_test(quirewise_image_scan_test tests/image_scan_test.c)
+        target_compile_definitions(quirewise_image_scan_test PRIVATE
+            QUIREWISE_IMAGE_SCAN_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data/formats")
+    endif()
     qw_image_test(quirewise_image_pixel_adapter_test
         tests/image_pixel_adapter_test.c)
     qw_image_test(quirewise_image_apng_compose_test
@@ -494,6 +676,9 @@ target_compile_definitions(quirewise_image_stream_test PRIVATE
         QUIREWISE_IMAGE_HEIF_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data/heif"
         QUIREWISE_IMAGE_HEIF_FORMAT_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data/formats")
 
+    qw_image_test(quirewise_image_adapter_contract_test
+        tests/image_adapter_contract_test.c)
+
     if(QUIREWISE_IMAGE_BUILD_IR_DIALECT)
         add_executable(quirewise_image_ir_test tests/image_ir_test.c)
         target_compile_features(quirewise_image_ir_test PRIVATE c_std_11)
@@ -510,4 +695,32 @@ target_compile_definitions(quirewise_image_stream_test PRIVATE
     add_test(NAME quirewise_image_jp2_coverage_fuzzer
         COMMAND quirewise_image_jp2_coverage_fuzzer --runs 16
                 "${_qw_image_jp2_data}/gray53_13x17.jp2")
+endif()
+
+# M8-A2 configuration capability test: built for every profile, including
+# Minimal/Custom where the historical full-corpus tests above are not built.
+if(BUILD_TESTING)
+    string(REPLACE ";" "," _qw_image_expected_formats
+        "${QW_IMAGE_ENABLED_FORMATS}")
+    add_executable(quirewise_image_build_config_test
+        tests/image_build_config_test.c)
+    target_compile_features(quirewise_image_build_config_test PRIVATE c_std_11)
+    target_include_directories(quirewise_image_build_config_test PRIVATE
+        ${QW_IMAGE_PRIVATE_INCLUDE_DIRS})
+    target_link_libraries(quirewise_image_build_config_test
+        PRIVATE Quirewise::Image)
+    target_compile_definitions(quirewise_image_build_config_test PRIVATE
+        QWIMAGE_CONFIG_EXPECTED_PROFILE="${_qw_profile_name}"
+        QWIMAGE_CONFIG_EXPECTED_FORMATS="${_qw_image_expected_formats}"
+        QWIMAGE_CONFIG_EXPECTED_SCAN_BACKEND="${QW_IMAGE_SCAN_BACKEND_EFFECTIVE}"
+        QWIMAGE_CONFIG_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data/formats")
+    if(QW_IMAGE_SCAN_BACKEND_EFFECTIVE STREQUAL "Vision")
+        target_compile_definitions(quirewise_image_build_config_test PRIVATE
+            QWIMAGE_CONFIG_SCAN_API=1)
+    else()
+        target_compile_definitions(quirewise_image_build_config_test PRIVATE
+            QWIMAGE_CONFIG_SCAN_API=0)
+    endif()
+    add_test(NAME quirewise_image_build_config_test
+        COMMAND quirewise_image_build_config_test)
 endif()

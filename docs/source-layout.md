@@ -15,7 +15,7 @@ src/reader/        decode dispatch, public pixel API, reader operations
 src/writer/        public encode API and target dispatch table
 src/sequence/      page/frame counting, per-page PNG, indexed frames, WebP animation
 src/adapters/      standalone PNG/JPEG/JP2/TIFF/WebP/JXL/HEIF package bridges
-src/processing/    private Gray8 scan-correction module (not installed)
+src/scan/          public Vision-backed scan session (scan.h installed with Vision)
 src/image_pixel_adapter.c  private QwImagePixels -> Quirewise::Pixel adapter
 src/formats/<family>/ in-tree codecs: gif, apng, dcx, dicom, psd, exr, tga, qoi, pnm, misc
 src/formats/image/ unregistered assets, encoder prototypes and the RAW placeholder
@@ -75,10 +75,10 @@ Rules that keep the boundaries meaningful:
   standalone `Quirewise::Pixel` package (conversion, sampling and source-over
   composition). It implements no generic pixel algorithm itself and is not
   installed.
-- **Processing** (`src/processing/`) is the private Gray8 scan-correction
-  module (illumination flattening, deskew, crop, perspective/dewarp, half-page
-  split and its `QwGrayImage` facade). It is not installed and has no public
-  ABI; see [format-families.md](format-families.md) §5.
+- **Scan** (src/scan/) is the public Vision-backed scan session
+  (quirewise/image/scan.h), built by default; the M7 Legacy
+  src/processing/ helpers are retired and no longer built (M7 remains the
+  fallback). See [format-families.md](format-families.md) section 5.
 - **Internal** (`src/internal/`) holds the shared private header
   (`image_internal.h`) and the private folder-listing helper. They are not
   part of the public contract; `image_folder.h` is never installed.

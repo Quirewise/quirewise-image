@@ -29,8 +29,11 @@
 
 #include "adapters.h"
 #include "image_internal.h"
+#include "image_format_stubs.h"
 
+#if QWIMAGE_ENABLE_FORMAT_PNG
 #include "quirewise/png/png.h"
+#endif
 
 #include <stdlib.h>
 #include <string.h>
@@ -240,6 +243,16 @@ QwStatus qwimage_sequence_page_png(const void *data, size_t size, size_t index,
                                    uint8_t **out, size_t *out_size,
                                    uint32_t *out_width, uint32_t *out_height)
 {
+#if !QWIMAGE_ENABLE_FORMAT_PNG
+    (void)data;
+    (void)size;
+    (void)index;
+    if (out != NULL) *out = NULL;
+    if (out_size != NULL) *out_size = 0u;
+    if (out_width != NULL) *out_width = 0u;
+    if (out_height != NULL) *out_height = 0u;
+    return QW_STATUS_ERR_UNSUPPORTED;
+#else
     QwPageImage page;
     uint8_t *png;
     size_t bound;
@@ -307,4 +320,5 @@ QwStatus qwimage_sequence_page_png(const void *data, size_t size, size_t index,
     *out = png;
     *out_size = png_size;
     return QW_STATUS_OK;
+#endif
 }

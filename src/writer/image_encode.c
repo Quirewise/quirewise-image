@@ -31,7 +31,12 @@
 #include "adapters.h"
 #include "encode_prototypes.h"
 
+#include "image_build_features.h"
+#include "image_format_stubs.h"
+
+#if QWIMAGE_ENABLE_FORMAT_PNG
 #include "quirewise/png/png.h"
+#endif
 
 #include <stdint.h>
 #include <stdlib.h>
@@ -39,6 +44,7 @@
 
 #define QWIMAGE_ENCODE_MAX_PIXELS ((size_t)64u * 1024u * 1024u)
 
+#if QWIMAGE_ENABLE_FORMAT_BMP
 static void encode_write_u16le(uint8_t *out, uint32_t value)
 {
     out[0] = (uint8_t)value;
@@ -72,6 +78,7 @@ static int image_channels(const QwImagePixels *image, size_t *out_channels,
     *out_row_bytes = (size_t)image->width * channels;
     return 1;
 }
+#endif
 
 static QwStatus image_buffer_reset(QwStatus status, uint8_t **out_data,
                                    size_t *out_size)
@@ -91,6 +98,7 @@ static QwStatus image_buffer_reset(QwStatus status, uint8_t **out_data,
  * qwimage_pixels_buffer_release) and maps the returned QwStatus. The PNG
  * package never returns ownership of an Image buffer and Image never frees a
  * PNG-owned temporary. */
+#if QWIMAGE_ENABLE_FORMAT_PNG
 static QwStatus image_encode_png(const QwImagePixels *image,
                                  uint8_t **out_data, size_t *out_size)
 {
@@ -155,11 +163,13 @@ static QwStatus image_encode_png(const QwImagePixels *image,
     *out_size = encoded_size;
     return QW_STATUS_OK;
 }
+#endif
 
 /* ------------------------------------------------------------------------- */
 /* BMP                                                                       */
 /* ------------------------------------------------------------------------- */
 
+#if QWIMAGE_ENABLE_FORMAT_BMP
 static int image_encode_bmp(const QwImagePixels *image, uint8_t **out_data,
                             size_t *out_size)
 {
@@ -223,6 +233,7 @@ static int image_encode_bmp(const QwImagePixels *image, uint8_t **out_data,
     *out_size = total;
     return (int)QW_STATUS_OK;
 }
+#endif
 
 typedef struct QwImageEncodeEntry {
     QwImageEncodeFormat format;
@@ -232,28 +243,73 @@ typedef struct QwImageEncodeEntry {
 
 /* Single target -> encoder mapping for the 22 supported write targets. */
 static const QwImageEncodeEntry qw_image_encode_table[] = {
+#if QWIMAGE_ENABLE_FORMAT_PNG
     {QWIMAGE_ENCODE_PNG, image_encode_png},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_BMP
     {QWIMAGE_ENCODE_BMP, image_encode_bmp},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_TIFF
     {QWIMAGE_ENCODE_TIFF, qwimage_tiff_encode},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_JPG
     {QWIMAGE_ENCODE_JPEG, qwimage_jpeg_encode},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_WEBP
     {QWIMAGE_ENCODE_WEBP, qwimage_webp_encode},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_TGA
     {QWIMAGE_ENCODE_TGA, qwimage_tga_encode},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_QOI
     {QWIMAGE_ENCODE_QOI, qwimage_qoi_encode},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_PPM
     {QWIMAGE_ENCODE_PPM, qwimage_ppm_encode},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_GIF
     {QWIMAGE_ENCODE_GIF, qwimage_gif_encode},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_HDR
     {QWIMAGE_ENCODE_HDR, qwimage_hdr_encode},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_SGI
     {QWIMAGE_ENCODE_SGI, qwimage_sgi_encode},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_PCX
     {QWIMAGE_ENCODE_PCX, qwimage_pcx_encode},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_PAM
     {QWIMAGE_ENCODE_PAM, qwimage_pam_encode},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_MTV
     {QWIMAGE_ENCODE_MTV, qwimage_mtv_encode},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_AVS
     {QWIMAGE_ENCODE_AVS, qwimage_avs_encode},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_DDS
     {QWIMAGE_ENCODE_DDS, qwimage_dds_encode},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_FF
     {QWIMAGE_ENCODE_FARBFELD, qwimage_farbfeld_encode},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_AAI
     {QWIMAGE_ENCODE_AAI, qwimage_aai_encode},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_RAS
     {QWIMAGE_ENCODE_RAS, qwimage_ras_encode},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_MIFF
     {QWIMAGE_ENCODE_MIFF, qwimage_miff_encode},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_AVIF
     {QWIMAGE_ENCODE_AVIF, qwimage_avif_encode},
-    {QWIMAGE_ENCODE_HEIC, qwimage_heic_encode}};
+#endif
+#if QWIMAGE_ENABLE_FORMAT_HEIC
+    {QWIMAGE_ENCODE_HEIC, qwimage_heic_encode},
+#endif
+    {0, NULL}};
 
 static const QwImageEncodeEntry *image_encode_entry(
     QwImageEncodeFormat format)

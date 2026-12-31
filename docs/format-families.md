@@ -130,23 +130,21 @@ encode entry would be a public ABI/version decision.
 
 ## 5. Scan-correction policy
 
-The Gray8 scan-correction helpers are a distinct private module in
-`src/processing/` (not installed, no public ABI):
+The M7 Legacy Gray8 scan-correction helpers (src/processing/: illumination
+flattening, Otsu deskew, crop, perspective/dewarp, half-page split and the
+QwGrayImage facade) are retired: they are no longer built or duplicated.
+The whole M7 baseline remains available as the fallback.
 
-- `scan_tone.c` — tiled illumination flattening (`normalize_illumination`):
-  90th-percentile tile background, 3×3 smoothing, bilinear interpolation,
-  background floor 80, tone target = max(median, 128);
-- `scan_geometry.c` — Otsu-threshold deskew (projection profile, ±5°,
-  bilinear rotation), content crop with padding, and half-page split;
-- `scan_advanced_geometry.c` — perspective rectification and dewarp;
-- `image_processing.{c,h}` — private `QwGrayImage` facade with its own
-  status/ABI constants and ownership helpers.
-
-The codec migrations do not move or replace these; `image_scan_test` pins the
-composition policy (uniform pages are idempotent, the dark-page lift, the
-crop box, the split width and the no-op paths). Replacing these helpers with
-`quirewise-pixel` algorithms remains a later ABI decision; PDF-specific
-path coverage, hinting, transparency groups and soft masks stay in PDF.
+The public scan session (quirewise/image/scan.h, src/scan) is built by
+default (QUIREWISE_IMAGE_ENABLE_SCAN=ON, QUIREWISE_IMAGE_SCAN_BACKEND=Vision):
+immutable snapshots, previews, apply/undo/reset, budgets, cancel and
+diagnostics (v1 GRAY8). Detection is delegated to Vision and pixel transforms
+to ImgProc; image_scan_test pins the session with the Vision backend. Off
+(or ENABLE_SCAN=OFF) omits the session and never links Vision. ImgProc is
+linked unconditionally for the public pixel transforms
+(quirewise/image/transform.h, ALG3 Image Phase A) regardless of the scan
+backend. PDF-specific path coverage, hinting, transparency groups and soft
+masks stay in PDF.
 
 ## 6. Unregistered assets
 

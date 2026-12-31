@@ -17,11 +17,18 @@
 
 #include "adapters.h"
 #include "image_internal.h"
+#include "image_format_stubs.h"
 #include "image_registry.h"
 
+#if QWIMAGE_ENABLE_FORMAT_JPG
 #include "quirewise/jpeg/jpeg.h"
+#endif
+#if QWIMAGE_ENABLE_FORMAT_TIFF
 #include "quirewise/tiff/tiff.h"
+#endif
+#if QWIMAGE_ENABLE_FORMAT_WEBP
 #include "quirewise/webp/webp.h"
+#endif
 
 #include <stdlib.h>
 #include <string.h>
@@ -76,23 +83,36 @@ enum {
 
 static int info_prefix_tag(const uint8_t *d, size_t n)
 {
+#if QWIMAGE_ENABLE_FORMAT_PNG
     if (n >= 8u && memcmp(d, QWINFO_PNG_SIG, 8u) == 0) return INFO_TAG_PNG;
+#endif
+#if QWIMAGE_ENABLE_FORMAT_JPG
     if (n >= 2u && d[0] == 0xffu && d[1] == 0xd8u) return INFO_TAG_JPEG;
+#endif
+#if QWIMAGE_ENABLE_FORMAT_GIF
     if (n >= 4u && memcmp(d, "GIF8", 4u) == 0) return INFO_TAG_GIF;
+#endif
+#if QWIMAGE_ENABLE_FORMAT_WEBP
     if (n >= 12u && memcmp(d, "RIFF", 4u) == 0 &&
         memcmp(d + 8u, "WEBP", 4u) == 0) return INFO_TAG_WEBP;
+#endif
+#if QWIMAGE_ENABLE_FORMAT_BMP
     if (n >= 2u && d[0] == 'B' && d[1] == 'M') return INFO_TAG_BMP;
+#endif
+#if QWIMAGE_ENABLE_FORMAT_TIFF
     if (n >= 4u &&
         ((d[0] == 'I' && d[1] == 'I' && d[2] == 42u && d[3] == 0u) ||
          (d[0] == 'M' && d[1] == 'M' && d[2] == 0u && d[3] == 42u) ||
          (d[0] == 'I' && d[1] == 'I' && d[2] == 43u && d[3] == 0u) ||
          (d[0] == 'M' && d[1] == 'M' && d[2] == 0u && d[3] == 43u)))
         return INFO_TAG_TIFF;
+#endif
     return INFO_TAG_NONE;
 }
 
 /* ---------------------------------------------------------------- PNG ----- */
 
+#if QWIMAGE_ENABLE_FORMAT_PNG
 static int png_bit_depth_valid(unsigned bit_depth, unsigned color_type)
 {
     switch (color_type) {
@@ -194,7 +214,7 @@ static void info_png(const uint8_t *d, size_t n, QwImagePixelsInfo *info)
     }
     info->operations = QWIMAGE_PIXELS_OP_DECODE;
 
-    if (have_actl) {
+    if (have_actl && QWIMAGE_ENABLE_FORMAT_APNG) {
         /* An APNG whose acTL/fcTL frame count disagrees (or has no frames)
          * is malformed, never a silent one-page still. */
         if (actl_frames == 0u || (uint64_t)fc_tl_count != actl_frames) {
@@ -219,9 +239,11 @@ static void info_png(const uint8_t *d, size_t n, QwImagePixelsInfo *info)
         info->frame_count = 1u;
     }
 }
+#endif /* QWIMAGE_ENABLE_FORMAT_PNG */
 
 /* --------------------------------------------------------------- JPEG ----- */
 
+#if QWIMAGE_ENABLE_FORMAT_JPG
 static int jpeg_is_sof(uint8_t marker)
 {
     return marker >= 0xc0u && marker <= 0xcfu && marker != 0xc4u &&
@@ -360,9 +382,11 @@ static void info_jpeg(const uint8_t *d, size_t n, QwImagePixelsInfo *info)
                        ? QWIMAGE_DETECT_KNOWN_UNSUPPORTED
                        : QWIMAGE_DETECT_SUPPORTED);
 }
+#endif /* QWIMAGE_ENABLE_FORMAT_JPG */
 
 /* ---------------------------------------------------------------- GIF ----- */
 
+#if QWIMAGE_ENABLE_FORMAT_GIF
 static void info_gif(const uint8_t *d, size_t n, QwImagePixelsInfo *info)
 {
     uint32_t width, height, loop_count = 0u;
@@ -433,9 +457,11 @@ static void info_gif(const uint8_t *d, size_t n, QwImagePixelsInfo *info)
         info->operations = QWIMAGE_PIXELS_OP_DECODE;
     }
 }
+#endif /* QWIMAGE_ENABLE_FORMAT_GIF */
 
 /* --------------------------------------------------------------- WebP ----- */
 
+#if QWIMAGE_ENABLE_FORMAT_WEBP
 static void info_webp(const uint8_t *d, size_t n, QwImagePixelsInfo *info)
 {
     QwWebPInfo wi;
@@ -486,9 +512,11 @@ static void info_webp(const uint8_t *d, size_t n, QwImagePixelsInfo *info)
         info->operations = QWIMAGE_PIXELS_OP_DECODE;
     }
 }
+#endif /* QWIMAGE_ENABLE_FORMAT_WEBP */
 
 /* --------------------------------------------------------------- TIFF ----- */
 
+#if QWIMAGE_ENABLE_FORMAT_TIFF
 static void info_tiff(const uint8_t *d, size_t n, QwImagePixelsInfo *info)
 {
     size_t count = 0u;
@@ -573,9 +601,11 @@ static void info_tiff(const uint8_t *d, size_t n, QwImagePixelsInfo *info)
     info->detect = page.decode_supported ? QWIMAGE_DETECT_SUPPORTED
                                          : QWIMAGE_DETECT_KNOWN_UNSUPPORTED;
 }
+#endif /* QWIMAGE_ENABLE_FORMAT_TIFF */
 
 /* ---------------------------------------------------------------- BMP ----- */
 
+#if QWIMAGE_ENABLE_FORMAT_BMP
 typedef struct InfoBmpHeader {
     uint32_t width;
     uint32_t height;
@@ -717,6 +747,7 @@ static void info_bmp(const uint8_t *d, size_t n, QwImagePixelsInfo *info)
     }
     info_fill_bmp(&h, info);
 }
+#endif /* QWIMAGE_ENABLE_FORMAT_BMP */
 
 /* ------------------------------------------------------ generic fallback --- */
 
@@ -761,12 +792,24 @@ QwStatus qwimage_pixels_info(const void *data, size_t size,
     }
     tag = info_prefix_tag(d, size);
     switch (tag) {
+#if QWIMAGE_ENABLE_FORMAT_PNG
     case INFO_TAG_PNG: info_png(d, size, out_info); break;
+#endif
+#if QWIMAGE_ENABLE_FORMAT_JPG
     case INFO_TAG_JPEG: info_jpeg(d, size, out_info); break;
+#endif
+#if QWIMAGE_ENABLE_FORMAT_GIF
     case INFO_TAG_GIF: info_gif(d, size, out_info); break;
+#endif
+#if QWIMAGE_ENABLE_FORMAT_WEBP
     case INFO_TAG_WEBP: info_webp(d, size, out_info); break;
+#endif
+#if QWIMAGE_ENABLE_FORMAT_TIFF
     case INFO_TAG_TIFF: info_tiff(d, size, out_info); break;
+#endif
+#if QWIMAGE_ENABLE_FORMAT_BMP
     case INFO_TAG_BMP: info_bmp(d, size, out_info); break;
+#endif
     default: info_generic_detect(d, size, out_info); break;
     }
     /* A parser may leave detect 0 without having recognised its prefix;
@@ -882,6 +925,7 @@ static QwStatus info_reader_at(QwImagePixelsReader *reader, uint64_t offset,
 
 /* ------------------------------------------------- large-source readers --- */
 
+#if QWIMAGE_ENABLE_FORMAT_JPG
 /* Read a JPEG header positionally: marker segments are read individually and
  * payloads that are not needed (APPn, COM, DQT, DHT, ...) are skipped by
  * offset.  Opening a multi-megabyte JPEG therefore reads only its headers up
@@ -1028,5 +1072,6 @@ static QwStatus info_jpeg_reader(QwImagePixelsReader *reader,
                        : QWIMAGE_DETECT_KNOWN_UNSUPPORTED);
     return QW_STATUS_OK;
 }
+#endif /* QWIMAGE_ENABLE_FORMAT_JPG */
 
 #include "image_info_readers.inc"

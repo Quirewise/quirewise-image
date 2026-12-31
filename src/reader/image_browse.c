@@ -8,6 +8,7 @@
 #include "quirewise/image/pixels.h"
 
 #include "image_internal.h"
+#include "image_format_stubs.h"
 #include "image_pixel_adapter.h"
 
 

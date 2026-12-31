@@ -1,3 +1,4 @@
+#if QWIMAGE_ENABLE_FORMAT_PNG
 static QwStatus imgs_png_decode(QwImagePixelsStreamSession *session,
                                 const QwImagePixelsStreamRequest *request,
                                 const QwImagePixelsStreamPlan *plan,
@@ -82,8 +83,11 @@ static QwStatus imgs_png_decode(QwImagePixelsStreamSession *session,
     }
 }
 
+#endif /* QWIMAGE_ENABLE_FORMAT_PNG */
+
 /* ----------------------------------------------------- BMP decode path ---- */
 
+#if QWIMAGE_ENABLE_FORMAT_BMP
 static QwStatus imgs_bmp_decode(QwImagePixelsStreamSession *session,
                                 const QwImagePixelsStreamRequest *request,
                                 const QwImagePixelsStreamPlan *plan,
@@ -249,8 +253,11 @@ static QwStatus imgs_bmp_decode(QwImagePixelsStreamSession *session,
     }
 }
 
+#endif /* QWIMAGE_ENABLE_FORMAT_BMP */
+
 /* ----------------------------------------------------- TIFF decode path --- */
 
+#if QWIMAGE_ENABLE_FORMAT_TIFF
 static QwStatus imgs_tiff_decode(QwImagePixelsStreamSession *session,
                                  const QwImagePixelsStreamRequest *request,
                                  const QwImagePixelsStreamPlan *plan,
@@ -265,6 +272,119 @@ static QwStatus imgs_tiff_decode(QwImagePixelsStreamSession *session,
     size_t out_bytes = (size_t)plan->output_bytes;
     uint8_t *out;
     QwStatus st;
+
+    if (request->orientation == QWIMAGE_ORIENTATION_POLICY_AUTO &&
+        session->tiff != NULL && plan->orientation_applied >= 2u) {
+        QwTiffStreamProbe tp;
+        uint32_t orientation;
+        ImgsOrientCodec oc;
+        uint32_t page = imgs_tiff_page(request);
+        size_t stored_bytes;
+        uint8_t *stored;
+        uint8_t *display;
+        memset(&tp, 0, sizeof(tp));
+        if (session->have_tiff_probe && page == session->tiff_probe_page) {
+            tp = session->tiff_probe;
+        } else {
+            QwTiffStreamOptions po;
+            imgs_tiff_options(&po, &session->reader, 1);
+            po.page_index = page;
+            if (qwtiff_stream_probe(&po, &tp) != QW_STATUS_OK) {
+                return QW_STATUS_ERR_FORMAT;
+            }
+        }
+        orientation = tp.orientation;
+        if (orientation < 2u ||
+            !imgs_orient_auto(request, orientation, tp.width, tp.height,
+                              &oc)) {
+            return QW_STATUS_ERR_INVALID_ARGUMENT;
+        }
+        stored_bytes = (size_t)oc.out_width * (size_t)oc.out_height * 4u;
+        if (stored_bytes == 0u) {
+            return QW_STATUS_ERR_RESOURCE_LIMIT;
+        }
+        stored = (uint8_t *)malloc(stored_bytes);
+        if (stored == NULL) {
+            return QW_STATUS_ERR_OUT_OF_MEMORY;
+        }
+        imgs_tiff_options(&to, &session->reader, 0);
+        /* In rational AUTO mode the reversed axes need display-space
+         * nearest tie-breaking so orienting the stored tile matches the
+         * display-nearest reference exactly. */
+#ifdef QW_TIFF_STREAM_FLAG_DISPLAY_RATIONAL
+        if (oc.sampling == 2u) {
+            to.flags |= QW_TIFF_STREAM_FLAG_DISPLAY_RATIONAL;
+        }
+#endif
+        to.page_index = page;
+        to.x = oc.x;
+        to.y = oc.y;
+        to.width = oc.width;
+        to.height = oc.height;
+        to.out_width = oc.out_width;
+        to.out_height = oc.out_height;
+        to.sampling = oc.sampling;
+        to.scale_num = oc.scale_num;
+        to.scale_den = oc.scale_den;
+        to.scale_origin_x = oc.scale_origin_x;
+        to.scale_origin_y = oc.scale_origin_y;
+        to.max_output_bytes = request->max_output_bytes;
+        to.max_working_bytes = request->max_working_bytes;
+        to.cancel = request->cancel;
+        to.cancel_user = request->cancel_context;
+        memset(&ts, 0, sizeof(ts));
+        st = qwtiff_stream_session_decode(session->tiff, &to, stored,
+                                          stored_bytes, &ts);
+        if (st != QW_STATUS_OK) {
+            free(stored);
+            if (out_info != NULL) {
+                out_info->fallback = imgs_tiff_fallback(ts.fallback);
+            }
+            return st;
+        }
+        out_bytes = (size_t)plan->output_bytes;
+        display = (uint8_t *)malloc(out_bytes != 0u ? out_bytes : 1u);
+        if (display == NULL) {
+            free(stored);
+            return QW_STATUS_ERR_OUT_OF_MEMORY;
+        }
+        imgs_orient_tile(stored, oc.out_width, oc.out_height, orientation,
+                         display);
+        free(stored);
+        out_image->pixels = display;
+        out_image->width = plan->out_width;
+        out_image->height = plan->out_height;
+        out_image->stride = (size_t)plan->out_width * 4u;
+        out_image->size = out_bytes;
+        out_image->format = QWIMAGE_PIXEL_RGBA32;
+        {
+            QwImagePixelsStreamInfo info;
+            memset(&info, 0, sizeof(info));
+            info.path = ts.path != 0u ? ts.path
+                                      : QWIMAGE_REGION_PATH_NATIVE_REGION;
+            info.fallback = QWIMAGE_STREAM_FALLBACK_NONE;
+            info.source_width = oc.display_width;
+            info.source_height = oc.display_height;
+            info.x = request->x;
+            info.y = request->y;
+            info.width = request->width;
+            info.height = request->height;
+            info.out_width = plan->out_width;
+            info.out_height = plan->out_height;
+            info.orientation_applied = orientation;
+            info.colour_policy = 0u;
+            info.rows_scanned = ts.source_rows_scanned;
+            info.source_pixels_scanned = ts.source_pixels_scanned;
+            info.working_bytes = ts.working_bytes + out_bytes;
+            info.output_bytes = out_bytes;
+            info.index_bytes = ts.index_bytes;
+            info.index_limit_bytes = qwtiff_stream_index_limit_bytes();
+            info.session_bytes = qwtiff_stream_session_fixed_bytes() +
+                                 IMGS_SESSION_OVERHEAD;
+            return imgs_finish_stream(&session->reader, base_req, base_read,
+                                      &info, out_info, out_stats);
+        }
+    }
 
     imgs_tiff_options(&to, &session->reader, 0);
     to.page_index = imgs_tiff_page(request);
@@ -340,8 +460,11 @@ static QwStatus imgs_tiff_decode(QwImagePixelsStreamSession *session,
     }
 }
 
+#endif /* QWIMAGE_ENABLE_FORMAT_TIFF */
+
 /* ----------------------------------------------------- JPEG decode path --- */
 
+#if QWIMAGE_ENABLE_FORMAT_JPG
 static QwStatus imgs_jpeg_decode(QwImagePixelsStreamSession *session,
                                  const QwImagePixelsStreamRequest *request,
                                  const QwImagePixelsStreamPlan *plan,
@@ -356,6 +479,98 @@ static QwStatus imgs_jpeg_decode(QwImagePixelsStreamSession *session,
     size_t out_bytes = (size_t)plan->output_bytes;
     uint8_t *out;
     QwStatus st;
+
+    if (request->orientation == QWIMAGE_ORIENTATION_POLICY_AUTO &&
+        session->jpeg != NULL && session->info.orientation >= 2u &&
+        session->info.orientation_applied == 0u) {
+        ImgsOrientCodec oc;
+        uint32_t orientation = session->info.orientation;
+        size_t stored_bytes;
+        uint8_t *stored;
+        uint8_t *display;
+        if (!imgs_orient_auto(request, orientation, session->info.width,
+                              session->info.height, &oc)) {
+            return QW_STATUS_ERR_INVALID_ARGUMENT;
+        }
+        stored_bytes = (size_t)oc.out_width * (size_t)oc.out_height * 4u;
+        if (stored_bytes == 0u) {
+            return QW_STATUS_ERR_RESOURCE_LIMIT;
+        }
+        stored = (uint8_t *)malloc(stored_bytes);
+        if (stored == NULL) {
+            return QW_STATUS_ERR_OUT_OF_MEMORY;
+        }
+        imgs_jpeg_options(&jo, &session->reader, 0);
+        jo.x = oc.x;
+        jo.y = oc.y;
+        jo.width = oc.width;
+        jo.height = oc.height;
+        jo.out_width = oc.out_width;
+        jo.out_height = oc.out_height;
+        jo.sampling = oc.sampling;
+        jo.scale_num = oc.scale_num;
+        jo.scale_den = oc.scale_den;
+        jo.scale_origin_x = oc.scale_origin_x;
+        jo.scale_origin_y = oc.scale_origin_y;
+        jo.max_output_bytes = request->max_output_bytes;
+        jo.max_working_bytes = request->max_working_bytes;
+        jo.cancel = request->cancel;
+        jo.cancel_user = request->cancel_context;
+        memset(&js, 0, sizeof(js));
+        st = qwjpeg_stream_session_decode(session->jpeg, &jo, stored,
+                                          stored_bytes, &js);
+        if (st != QW_STATUS_OK) {
+            free(stored);
+            if (out_info != NULL) {
+                out_info->fallback = imgs_jpeg_fallback(js.fallback);
+            }
+            return st;
+        }
+        out_bytes = (size_t)plan->output_bytes;
+        display = (uint8_t *)malloc(out_bytes != 0u ? out_bytes : 1u);
+        if (display == NULL) {
+            free(stored);
+            return QW_STATUS_ERR_OUT_OF_MEMORY;
+        }
+        imgs_orient_tile(stored, oc.out_width, oc.out_height, orientation,
+                         display);
+        free(stored);
+        out_image->pixels = display;
+        out_image->width = plan->out_width;
+        out_image->height = plan->out_height;
+        out_image->stride = (size_t)plan->out_width * 4u;
+        out_image->size = out_bytes;
+        out_image->format = QWIMAGE_PIXEL_RGBA32;
+        {
+            QwImagePixelsStreamInfo info;
+            memset(&info, 0, sizeof(info));
+            info.path = QWIMAGE_REGION_PATH_SEQUENTIAL_SCAN;
+            info.fallback = QWIMAGE_STREAM_FALLBACK_NONE;
+            info.source_width = oc.display_width;
+            info.source_height = oc.display_height;
+            info.x = request->x;
+            info.y = request->y;
+            info.width = request->width;
+            info.height = request->height;
+            info.out_width = plan->out_width;
+            info.out_height = plan->out_height;
+            info.orientation_applied = orientation;
+            info.colour_policy = 0u;
+            info.rows_scanned = js.source_rows_scanned;
+            info.source_pixels_scanned = js.source_pixels_scanned;
+            info.working_bytes = js.working_bytes + out_bytes;
+            info.output_bytes = out_bytes;
+            info.index_bytes = js.index_bytes;
+            info.index_limit_bytes = qwjpeg_stream_index_limit_bytes();
+            info.session_bytes = qwjpeg_stream_session_fixed_bytes() +
+                                 IMGS_SESSION_OVERHEAD;
+            info.resume_first_row = js.resume_first_row;
+            info.resumed = js.resumed;
+            info.checkpoints = js.checkpoints;
+            return imgs_finish_stream(&session->reader, base_req, base_read,
+                                      &info, out_info, out_stats);
+        }
+    }
 
     imgs_jpeg_options(&jo, &session->reader, 0);
     jo.x = request->x;
@@ -430,6 +645,8 @@ static QwStatus imgs_jpeg_decode(QwImagePixelsStreamSession *session,
     }
 }
 
+#endif /* QWIMAGE_ENABLE_FORMAT_JPG */
+
 /* -------------------------------------------------------- public plan ----- */
 
 static QwStatus imgs_plan_other(const QwImagePixelsStreamPlan *plan,
@@ -481,13 +698,23 @@ QwStatus qwimage_pixels_stream_plan_from(
         if (imgs_probe_read(r, 0u, prefix, sizeof(prefix)) != QW_STATUS_OK) {
             return QW_STATUS_ERR_FORMAT;
         }
+#if QWIMAGE_ENABLE_FORMAT_PNG
         if (memcmp(prefix, "\x89PNG\r\n\x1a\n", 8u) == 0) {
             format = IMGS_FORMAT_PNG;
-        } else if (prefix[0] == 'B' && prefix[1] == 'M') {
+        } else
+#endif
+#if QWIMAGE_ENABLE_FORMAT_BMP
+        if (prefix[0] == 'B' && prefix[1] == 'M') {
             format = IMGS_FORMAT_BMP;
-        } else if (prefix[0] == 0xffu && prefix[1] == 0xd8u) {
+        } else
+#endif
+#if QWIMAGE_ENABLE_FORMAT_JPG
+        if (prefix[0] == 0xffu && prefix[1] == 0xd8u) {
             format = IMGS_FORMAT_JPEG;
-        } else if ((prefix[0] == 'I' && prefix[1] == 'I' &&
+        } else
+#endif
+#if QWIMAGE_ENABLE_FORMAT_TIFF
+        if ((prefix[0] == 'I' && prefix[1] == 'I' &&
                     prefix[2] == 42u && prefix[3] == 0u) ||
                    (prefix[0] == 'M' && prefix[1] == 'M' &&
                     prefix[2] == 0u && prefix[3] == 42u) ||
@@ -496,10 +723,13 @@ QwStatus qwimage_pixels_stream_plan_from(
                    (prefix[0] == 'M' && prefix[1] == 'M' &&
                     prefix[2] == 0u && prefix[3] == 43u)) {
             format = IMGS_FORMAT_TIFF;
-        } else {
+        } else
+#endif
+        {
             format = IMGS_FORMAT_OTHER;
         }
     }
+#if QWIMAGE_ENABLE_FORMAT_PNG
     if (format == IMGS_FORMAT_PNG) {
         QwPngStreamOptions popts;
         QwPngStreamProbe local_probe;
@@ -535,6 +765,8 @@ QwStatus qwimage_pixels_stream_plan_from(
         out_plan->struct_size = sizeof(*out_plan);
         return QW_STATUS_OK;
     }
+#endif
+#if QWIMAGE_ENABLE_FORMAT_BMP
     if (format == IMGS_FORMAT_BMP) {
         ImgBmpHeader header;
         QwStatus st;
@@ -571,6 +803,8 @@ QwStatus qwimage_pixels_stream_plan_from(
         out_plan->struct_size = sizeof(*out_plan);
         return QW_STATUS_OK;
     }
+#endif
+#if QWIMAGE_ENABLE_FORMAT_TIFF
     if (format == IMGS_FORMAT_TIFF) {
         QwStatus st = imgs_tiff_plan(r, session, request, &plan);
         if (st != QW_STATUS_OK) {
@@ -589,6 +823,8 @@ QwStatus qwimage_pixels_stream_plan_from(
         out_plan->struct_size = sizeof(*out_plan);
         return QW_STATUS_OK;
     }
+#endif
+#if QWIMAGE_ENABLE_FORMAT_JPG
     if (format == IMGS_FORMAT_JPEG) {
         QwStatus st = imgs_jpeg_plan(r, session, request, &plan);
         if (st != QW_STATUS_OK) {
@@ -607,6 +843,7 @@ QwStatus qwimage_pixels_stream_plan_from(
         out_plan->struct_size = sizeof(*out_plan);
         return QW_STATUS_OK;
     }
+#endif
     /* Other formats: fallback.  With a session the header metadata is
      * cached; otherwise only the format tag is known. */
     if (session != NULL) {
@@ -673,18 +910,31 @@ QwStatus qwimage_pixels_stream_session_create(
         free(s);
         return st;
     }
+#if QWIMAGE_ENABLE_FORMAT_PNG
     if (strcmp(s->info.format, "png") == 0 ||
         strcmp(s->info.format, "apng") == 0) {
         s->format = IMGS_FORMAT_PNG;
-    } else if (strcmp(s->info.format, "bmp") == 0) {
+    } else
+#endif
+#if QWIMAGE_ENABLE_FORMAT_BMP
+    if (strcmp(s->info.format, "bmp") == 0) {
         s->format = IMGS_FORMAT_BMP;
-    } else if (strcmp(s->info.format, "jpg") == 0) {
+    } else
+#endif
+#if QWIMAGE_ENABLE_FORMAT_JPG
+    if (strcmp(s->info.format, "jpg") == 0) {
         s->format = IMGS_FORMAT_JPEG;
-    } else if (strcmp(s->info.format, "tiff") == 0) {
+    } else
+#endif
+#if QWIMAGE_ENABLE_FORMAT_TIFF
+    if (strcmp(s->info.format, "tiff") == 0) {
         s->format = IMGS_FORMAT_TIFF;
-    } else {
+    } else
+#endif
+    {
         s->format = IMGS_FORMAT_OTHER;
     }
+#if QWIMAGE_ENABLE_FORMAT_PNG
     if (s->format == IMGS_FORMAT_PNG) {
         QwPngStreamOptions popts;
         imgs_png_options(&popts, &s->reader, 0);
@@ -732,12 +982,18 @@ QwStatus qwimage_pixels_stream_session_create(
                                   ? QWIMAGE_STREAM_FALLBACK_ORIENTATION
                                   : QWIMAGE_STREAM_FALLBACK_FRAME_KIND;
         }
-    } else if (s->format == IMGS_FORMAT_BMP) {
+    }
+#endif
+#if QWIMAGE_ENABLE_FORMAT_BMP
+    if (s->format == IMGS_FORMAT_BMP) {
         st = imgs_bmp_load_header(&s->reader, &s->bmp, 0);
         if (st == QW_STATUS_OK) {
             s->have_bmp = 1;
         }
-    } else if (s->format == IMGS_FORMAT_TIFF) {
+    }
+#endif
+#if QWIMAGE_ENABLE_FORMAT_TIFF
+    if (s->format == IMGS_FORMAT_TIFF) {
         QwTiffStreamOptions to;
         imgs_tiff_options(&to, &s->reader, 0);
         to.page_index = 0u;
@@ -752,7 +1008,10 @@ QwStatus qwimage_pixels_stream_session_create(
             s->have_tiff_probe = 1;
             s->tiff_probe_page = 0u;
         }
-    } else if (s->format == IMGS_FORMAT_JPEG) {
+    }
+#endif
+#if QWIMAGE_ENABLE_FORMAT_JPG
+    if (s->format == IMGS_FORMAT_JPEG) {
         QwJpegStreamOptions jo;
         imgs_jpeg_options(&jo, &s->reader, 0);
         st = qwjpeg_stream_session_create(&jo, &s->jpeg);
@@ -773,6 +1032,7 @@ QwStatus qwimage_pixels_stream_session_create(
             s->have_jpeg_probe = 1;
         }
     }
+#endif
     *out_session = s;
     return QW_STATUS_OK;
 }
@@ -782,15 +1042,21 @@ void qwimage_pixels_stream_session_release(QwImagePixelsStreamSession *session)
     if (session == NULL) {
         return;
     }
+#if QWIMAGE_ENABLE_FORMAT_PNG
     if (session->png != NULL) {
         qwpng_stream_session_close(session->png);
     }
+#endif
+#if QWIMAGE_ENABLE_FORMAT_TIFF
     if (session->tiff != NULL) {
         qwtiff_stream_session_close(session->tiff);
     }
+#endif
+#if QWIMAGE_ENABLE_FORMAT_JPG
     if (session->jpeg != NULL) {
         qwjpeg_stream_session_close(session->jpeg);
     }
+#endif
     free(session);
 }
 
@@ -835,6 +1101,7 @@ QwStatus qwimage_pixels_stream_session_decode(
         }
         return QW_STATUS_ERR_RESOURCE_LIMIT;
     }
+#if QWIMAGE_ENABLE_FORMAT_PNG
     if (session->format == IMGS_FORMAT_PNG) {
         if (session->png == NULL) {
             if (out_info != NULL) {
@@ -844,16 +1111,27 @@ QwStatus qwimage_pixels_stream_session_decode(
         }
         st = imgs_png_decode(session, request, &plan, out_image, out_info,
                              out_stats);
-    } else if (session->format == IMGS_FORMAT_BMP) {
+    } else
+#endif
+#if QWIMAGE_ENABLE_FORMAT_BMP
+    if (session->format == IMGS_FORMAT_BMP) {
         st = imgs_bmp_decode(session, request, &plan, out_image, out_info,
                              out_stats);
-    } else if (session->format == IMGS_FORMAT_TIFF) {
+    } else
+#endif
+#if QWIMAGE_ENABLE_FORMAT_TIFF
+    if (session->format == IMGS_FORMAT_TIFF) {
         st = imgs_tiff_decode(session, request, &plan, out_image, out_info,
                               out_stats);
-    } else if (session->format == IMGS_FORMAT_JPEG) {
+    } else
+#endif
+#if QWIMAGE_ENABLE_FORMAT_JPG
+    if (session->format == IMGS_FORMAT_JPEG) {
         st = imgs_jpeg_decode(session, request, &plan, out_image, out_info,
                               out_stats);
-    } else {
+    } else
+#endif
+    {
         if (out_info != NULL) {
             out_info->fallback = plan.fallback;
         }

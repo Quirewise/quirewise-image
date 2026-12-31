@@ -14,6 +14,7 @@
 #include "image_registry.h"
 #include "image_reader.h"
 #include "image_sequence.h"
+#include "image_format_stubs.h"
 
 QwStatus qwimage_reader_info(const void *data, size_t size, uint32_t *width,
                              uint32_t *height) {

@@ -14,6 +14,7 @@
 #include "image_internal.h"
 #include "image_registry.h"
 #include "image_sequence.h"
+#include "image_format_stubs.h"
 
 #include <stdlib.h>
 #include <string.h>

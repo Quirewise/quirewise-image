@@ -1,0 +1,19 @@
+{
+  "package": "QuirewiseImage",
+  "profile": "@_qw_profile_name@",
+  "formats": [@QW_IMAGE_MANIFEST_FORMATS@],
+  "targets": [@QW_IMAGE_MANIFEST_TARGETS@],
+  "runtime_packages": [@QW_IMAGE_MANIFEST_PACKAGES@],
+  "direct_dependency_packages": [@QW_IMAGE_MANIFEST_DIRECT_DEPS@],
+  "experimental_codecs": {
+    "raw": @QW_IMAGE_CODEC_RAW@,
+    "xcf": @QW_IMAGE_CODEC_XCF@,
+    "pic": @QW_IMAGE_CODEC_PIC@,
+    "icns": @QW_IMAGE_CODEC_ICNS@
+  },
+  "scan_helpers": @_qw_manifest_scan@,
+  "scan_backend": "@_qw_manifest_scan_backend@",
+  "ir_dialect": @_qw_manifest_ir@,
+  "full_test_suite": @QW_IMAGE_BUILD_FULL@,
+  "notes": "Formats/targets are compile-time selections; query qwimage_build_* and qwimage_format_info() at runtime. Disabled packages are not searched or linked."
+}

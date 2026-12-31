@@ -15,9 +15,23 @@
  */
 #include "quirewise/image/pixels.h"
 
+#if QWIMAGE_ENABLE_FORMAT_PNG
 #include "quirewise/png/png.h"
+#endif
+#if QWIMAGE_ENABLE_FORMAT_TIFF
 #include "quirewise/tiff/tiff.h"
+/* Oriented streaming requires the TIFF stream flags added in M8-A.  Fail the
+ * build loudly if an older installed tiff.h shadows the candidate header,
+ * instead of silently compiling the orientation paths out. */
+#if !defined(QW_TIFF_STREAM_FLAG_STORED_ORIENTATION) || \
+    !defined(QW_TIFF_STREAM_FLAG_DISPLAY_RATIONAL)
+#error "quirewise-image requires the M8-A quirewise-tiff headers with STORED_ORIENTATION and DISPLAY_RATIONAL stream flags"
+#endif
+#endif
+#if QWIMAGE_ENABLE_FORMAT_JPG
 #include "quirewise/jpeg/jpeg.h"
+#endif
+#include "image_format_stubs.h"
 
 #include <limits.h>
 #include <stdint.h>
@@ -50,19 +64,27 @@ typedef struct ImgBmpHeader {
 struct QwImagePixelsStreamSession {
     QwImagePixelsReader reader;   /* copy; read_at/context/size must stay valid */
     QwImagePixelsInfo info;
+#if QWIMAGE_ENABLE_FORMAT_PNG
     QwPngStreamSession *png;
     QwPngStreamProbe png_probe;
     int have_png_probe;
     uint32_t png_fallback;        /* fallback when png == NULL */
+#endif
+#if QWIMAGE_ENABLE_FORMAT_BMP
     ImgBmpHeader bmp;
     int have_bmp;
+#endif
+#if QWIMAGE_ENABLE_FORMAT_TIFF
     QwTiffStreamSession *tiff;
     QwTiffStreamProbe tiff_probe;
     int have_tiff_probe;
     uint32_t tiff_probe_page;
+#endif
+#if QWIMAGE_ENABLE_FORMAT_JPG
     QwJpegStreamSession *jpeg;
     QwJpegStreamProbe jpeg_probe;
     int have_jpeg_probe;
+#endif
     uint32_t format;
     uint64_t fixed_bytes;
 };
@@ -223,6 +245,7 @@ static QwStatus imgs_png_probe_read(void *user, uint64_t offset, uint8_t *dst,
     return QW_STATUS_OK;
 }
 
+#if QWIMAGE_ENABLE_FORMAT_PNG
 static void imgs_png_options(QwPngStreamOptions *o,
                              QwImagePixelsReader *reader, int probe)
 {
@@ -232,7 +255,9 @@ static void imgs_png_options(QwPngStreamOptions *o,
     o->user = reader;
     o->total_size = reader->size;
 }
+#endif
 
+#if QWIMAGE_ENABLE_FORMAT_TIFF
 static void imgs_tiff_options(QwTiffStreamOptions *o,
                               QwImagePixelsReader *reader, int probe)
 {
@@ -241,6 +266,11 @@ static void imgs_tiff_options(QwTiffStreamOptions *o,
     o->read_at = probe ? imgs_png_probe_read : imgs_png_read;
     o->user = reader;
     o->total_size = reader->size;
+#ifdef QW_TIFF_STREAM_FLAG_STORED_ORIENTATION
+    /* Image owns display->stored mapping and upright tile output; ask TIFF
+     * for stored-coordinate streaming on otherwise-streamable oriented pages. */
+    o->flags |= QW_TIFF_STREAM_FLAG_STORED_ORIENTATION;
+#endif
 }
 
 static uint32_t imgs_tiff_page(const QwImagePixelsStreamRequest *request)
@@ -265,7 +295,9 @@ static uint32_t imgs_tiff_fallback(uint32_t fallback)
         return QWIMAGE_STREAM_FALLBACK_FORMAT_NOT_NATIVE;
     }
 }
+#endif
 
+#if QWIMAGE_ENABLE_FORMAT_JPG
 static void imgs_jpeg_options(QwJpegStreamOptions *o,
                               QwImagePixelsReader *reader, int probe)
 {
@@ -282,6 +314,7 @@ static uint32_t imgs_jpeg_fallback(uint32_t fallback)
                ? QWIMAGE_STREAM_FALLBACK_NONE
                : QWIMAGE_STREAM_FALLBACK_FORMAT_NOT_NATIVE;
 }
+#endif
 
 static uint64_t imgs_scaled_dim(uint32_t source, uint32_t num, uint32_t den)
 {
@@ -323,6 +356,7 @@ static uint32_t imgs_window_index(uint32_t index, uint32_t window,
 
 /* --------------------------------------------------------- BMP header ---- */
 
+#if QWIMAGE_ENABLE_FORMAT_BMP
 static int imgs_bmp_parse_header(const uint8_t *buf, size_t len,
                                  uint64_t file_size, ImgBmpHeader *h)
 {
@@ -539,6 +573,8 @@ static QwStatus imgs_bmp_plan(const ImgBmpHeader *h,
     return QW_STATUS_OK;
 }
 
+#endif /* QWIMAGE_ENABLE_FORMAT_BMP */
+
 /* ------------------------------------------------------ plan: PNG path ---- */
 
 static void imgs_fill_fallback_cost(QwImagePixelsStreamPlan *plan,
@@ -546,6 +582,155 @@ static void imgs_fill_fallback_cost(QwImagePixelsStreamPlan *plan,
                                     uint32_t channels, uint32_t bit_depth,
                                     uint64_t input_bytes);
 
+/* A3/R1: orientation-aware stream requests.  With request->orientation ==
+ * QWIMAGE_ORIENTATION_POLICY_AUTO an oriented JPEG/TIFF stored source accepts
+ * display-space windows/scaled origins, maps them to stored-space requests for
+ * the existing stored-coordinate stream decoders, and the small returned tile
+ * is permuted to upright RGBA.  RAW keeps the historical stored-space
+ * semantics (orientation fallback for oriented JPEG/TIFF streams). */
+typedef struct ImgsOrientCodec {
+    uint32_t x, y, width, height;       /* stored-space codec window */
+    uint32_t out_width, out_height;     /* stored-space codec output tile */
+    uint32_t sampling;
+    uint32_t scale_num, scale_den;
+    int64_t scale_origin_x, scale_origin_y;
+    uint32_t display_width, display_height; /* full display dims */
+} ImgsOrientCodec;
+
+static void imgs_orient_display_dims(uint32_t orientation, uint32_t width,
+                                     uint32_t height, uint32_t *display_width,
+                                     uint32_t *display_height) {
+    if (orientation >= 5u && orientation <= 8u) {
+        *display_width = height;
+        *display_height = width;
+    } else {
+        *display_width = width;
+        *display_height = height;
+    }
+}
+
+static int imgs_orient_auto(const QwImagePixelsStreamRequest *request,
+                            uint32_t orientation, uint32_t width,
+                            uint32_t height, ImgsOrientCodec *out) {
+    uint32_t display_w, display_h, out_w, out_h;
+    memset(out, 0, sizeof(*out));
+    if (orientation < 2u || orientation > 8u || width == 0u || height == 0u) {
+        return 0;
+    }
+    imgs_orient_display_dims(orientation, width, height, &display_w,
+                             &display_h);
+    out_w = request->out_width != 0u ? request->out_width : request->width;
+    out_h = request->out_height != 0u ? request->out_height : request->height;
+    if (out_w == 0u || out_h == 0u) {
+        return 0;
+    }
+    out->display_width = display_w;
+    out->display_height = display_h;
+    if (request->sampling == 2u) {
+        int64_t sw_s = (int64_t)imgs_scaled_dim(width, request->scale_num,
+                                                request->scale_den);
+        int64_t sh_s = (int64_t)imgs_scaled_dim(height, request->scale_num,
+                                                request->scale_den);
+        int64_t ox = request->scale_origin_x;
+        int64_t oy = request->scale_origin_y;
+        int64_t ow = (int64_t)out_w;
+        int64_t oh = (int64_t)out_h;
+        int64_t sx, sy, tw, th;
+        if (request->x != 0u || request->y != 0u ||
+            request->width != display_w || request->height != display_h ||
+            request->scale_num == 0u || request->scale_den == 0u) {
+            return 0;
+        }
+        switch (orientation) {
+            case 2u: sx = sw_s - ox - ow; sy = oy; tw = ow; th = oh; break;
+            case 3u: sx = sw_s - ox - ow; sy = sh_s - oy - oh; tw = ow; th = oh; break;
+            case 4u: sx = ox; sy = sh_s - oy - oh; tw = ow; th = oh; break;
+            case 5u: sx = oy; sy = ox; tw = oh; th = ow; break;
+            case 6u: sx = oy; sy = sh_s - ox - ow; tw = oh; th = ow; break;
+            case 7u: sx = sw_s - oy - oh; sy = sh_s - ox - ow; tw = oh; th = ow; break;
+            case 8u: sx = sw_s - oy - oh; sy = ox; tw = oh; th = ow; break;
+            default: return 0;
+        }
+        if (tw <= 0 || th <= 0 || tw > (int64_t)UINT32_MAX ||
+            th > (int64_t)UINT32_MAX) {
+            return 0;
+        }
+        out->x = 0u;
+        out->y = 0u;
+        out->width = width;
+        out->height = height;
+        out->out_width = (uint32_t)tw;
+        out->out_height = (uint32_t)th;
+        out->sampling = 2u;
+        out->scale_num = request->scale_num;
+        out->scale_den = request->scale_den;
+        out->scale_origin_x = sx;
+        out->scale_origin_y = sy;
+        return 1;
+    }
+    if (request->sampling != 0u && request->sampling != 1u) {
+        return 0;
+    }
+    if (out_w != request->width || out_h != request->height) {
+        return 0;
+    }
+    {
+        uint32_t x = request->x, y = request->y;
+        uint32_t w = request->width, h = request->height;
+        uint32_t sx, sy, sw, sh;
+        if (w == 0u || h == 0u || x >= display_w || y >= display_h ||
+            w > display_w - x || h > display_h - y) {
+            return 0;
+        }
+        switch (orientation) {
+            case 2u: sx = width - x - w; sy = y; sw = w; sh = h; break;
+            case 3u: sx = width - x - w; sy = height - y - h; sw = w; sh = h; break;
+            case 4u: sx = x; sy = height - y - h; sw = w; sh = h; break;
+            case 5u: sx = y; sy = x; sw = h; sh = w; break;
+            case 6u: sx = y; sy = height - x - w; sw = h; sh = w; break;
+            case 7u: sx = width - y - h; sy = height - x - w; sw = h; sh = w; break;
+            case 8u: sx = width - y - h; sy = x; sw = h; sh = w; break;
+            default: return 0;
+        }
+        out->x = sx;
+        out->y = sy;
+        out->width = sw;
+        out->height = sh;
+        out->out_width = sw;
+        out->out_height = sh;
+        out->sampling = 1u;
+        return 1;
+    }
+}
+
+/* Permute a stored-orientation RGBA tile of sw x sh pixels into upright RGBA
+ * (display dims swap for orientations 5..8).  dst must hold the same pixel
+ * count; src and dst must not overlap. */
+static void imgs_orient_tile(const uint8_t *src, uint32_t sw, uint32_t sh,
+                             uint32_t orientation, uint8_t *dst) {
+    uint32_t dw = orientation >= 5u ? sh : sw;
+    uint32_t dh = orientation >= 5u ? sw : sh;
+    uint32_t x, y;
+    for (y = 0u; y < dh; y++) {
+        for (x = 0u; x < dw; x++) {
+            uint32_t sx, sy;
+            switch (orientation) {
+                case 2u: sx = sw - 1u - x; sy = y; break;
+                case 3u: sx = sw - 1u - x; sy = sh - 1u - y; break;
+                case 4u: sx = x; sy = sh - 1u - y; break;
+                case 5u: sx = y; sy = x; break;
+                case 6u: sx = y; sy = sh - 1u - x; break;
+                case 7u: sx = sw - 1u - y; sy = sh - 1u - x; break;
+                case 8u: sx = sw - 1u - y; sy = x; break;
+                default: sx = x; sy = y; break;
+            }
+            memcpy(dst + ((size_t)y * dw + x) * 4u,
+                   src + ((size_t)sy * sw + sx) * 4u, 4u);
+        }
+    }
+}
+
+#if QWIMAGE_ENABLE_FORMAT_TIFF
 static QwStatus imgs_tiff_plan(QwImagePixelsReader *reader,
                                QwImagePixelsStreamSession *session,
                                const QwImagePixelsStreamRequest *request,
@@ -569,6 +754,90 @@ static QwStatus imgs_tiff_plan(QwImagePixelsReader *reader,
         if (st != QW_STATUS_OK) {
             return st;
         }
+    }
+    if (request->orientation == QWIMAGE_ORIENTATION_POLICY_AUTO &&
+        tp.orientation >= 2u) {
+        ImgsOrientCodec oc;
+        uint64_t rows;
+        uint64_t stored_tile_bytes;
+        if (!imgs_orient_auto(request, tp.orientation, tp.width, tp.height,
+                              &oc)) {
+            plan->supported = 0u;
+            plan->path = 0u;
+            plan->fallback = QWIMAGE_STREAM_FALLBACK_ORIENTATION;
+            return QW_STATUS_OK;
+        }
+        out_w = request->out_width != 0u ? request->out_width : request->width;
+        out_h = request->out_height != 0u ? request->out_height
+                                          : request->height;
+        if (out_w == 0u || out_h == 0u ||
+            (uint64_t)out_h > UINT64_MAX / ((uint64_t)out_w * 4u)) {
+            return QW_STATUS_ERR_RESOURCE_LIMIT;
+        }
+        out_bytes = (uint64_t)out_w * out_h * 4u;
+        if (out_bytes > (uint64_t)SIZE_MAX) {
+            return QW_STATUS_ERR_RESOURCE_LIMIT;
+        }
+        stored_tile_bytes = (uint64_t)oc.out_width * oc.out_height * 4u;
+        if (stored_tile_bytes == 0u ||
+            stored_tile_bytes > (uint64_t)SIZE_MAX) {
+            return QW_STATUS_ERR_RESOURCE_LIMIT;
+        }
+        plan->source_width = oc.display_width;
+        plan->source_height = oc.display_height;
+        plan->x = request->x;
+        plan->y = request->y;
+        plan->width = request->width;
+        plan->height = request->height;
+        plan->out_width = out_w;
+        plan->out_height = out_h;
+        plan->orientation_applied = tp.orientation;
+        plan->colour_policy = 0u;
+        imgs_fill_fallback_cost(plan, tp.width, tp.height,
+                                tp.samples_per_pixel != 0u
+                                    ? tp.samples_per_pixel
+                                    : 4u,
+                                tp.bits_per_sample != 0u
+                                    ? tp.bits_per_sample
+                                    : 8u,
+                                reader->size);
+        if (!tp.stream_supported) {
+            plan->supported = 0u;
+            plan->path = 0u;
+            plan->fallback = imgs_tiff_fallback(tp.fallback);
+            return QW_STATUS_OK;
+        }
+        plan->supported = 1u;
+        plan->path = QWIMAGE_REGION_PATH_NATIVE_REGION;
+        plan->fallback = QWIMAGE_STREAM_FALLBACK_NONE;
+        plan->working_bytes = tp.working_bytes + stored_tile_bytes;
+        plan->session_bytes = qwtiff_stream_session_fixed_bytes() +
+                              IMGS_SESSION_OVERHEAD;
+        plan->index_limit_bytes = qwtiff_stream_index_limit_bytes();
+        plan->index_bytes = (session != NULL && session->tiff != NULL)
+                                ? qwtiff_stream_session_index_bytes(session->tiff)
+                                : 0u;
+        plan->output_bytes = out_bytes;
+        if (request->sampling == 2u) {
+            rows = tp.height;
+        } else {
+            uint64_t block_rows = tp.tiled ? (uint64_t)tp.tile_length
+                                           : (uint64_t)tp.rows_per_strip;
+            uint64_t first, last, end;
+            if (block_rows == 0u || block_rows > tp.height) {
+                block_rows = tp.height;
+            }
+            first = (uint64_t)oc.y / block_rows;
+            last = ((uint64_t)oc.y + oc.height - 1u) / block_rows;
+            end = (last + 1u) * block_rows;
+            if (end > tp.height) {
+                end = tp.height;
+            }
+            rows = end - first * block_rows;
+        }
+        plan->cold_rows_scanned = rows;
+        plan->warm_rows_scanned = rows;
+        return QW_STATUS_OK;
     }
     if (request->sampling == 2u &&
         (request->x != 0u || request->y != 0u)) {
@@ -647,6 +916,9 @@ static QwStatus imgs_tiff_plan(QwImagePixelsReader *reader,
     return QW_STATUS_OK;
 }
 
+#endif /* QWIMAGE_ENABLE_FORMAT_TIFF */
+
+#if QWIMAGE_ENABLE_FORMAT_JPG
 static QwStatus imgs_jpeg_plan(QwImagePixelsReader *reader,
                                QwImagePixelsStreamSession *session,
                                const QwImagePixelsStreamRequest *request,
@@ -659,6 +931,87 @@ static QwStatus imgs_jpeg_plan(QwImagePixelsReader *reader,
     QwStatus st;
 
     memset(&jp, 0, sizeof(jp));
+    if (request->orientation == QWIMAGE_ORIENTATION_POLICY_AUTO &&
+        session != NULL && session->jpeg != NULL &&
+        session->info.orientation >= 2u &&
+        session->info.orientation_applied == 0u) {
+        ImgsOrientCodec oc;
+        uint32_t ow, oh;
+        QwStatus ast;
+        if (!imgs_orient_auto(request, session->info.orientation,
+                              session->info.width, session->info.height,
+                              &oc)) {
+            plan->supported = 0u;
+            plan->path = 0u;
+            plan->fallback = QWIMAGE_STREAM_FALLBACK_ORIENTATION;
+            return QW_STATUS_OK;
+        }
+        memset(&jo, 0, sizeof(jo));
+        jo.struct_size = sizeof(jo);
+        jo.x = oc.x;
+        jo.y = oc.y;
+        jo.width = oc.width;
+        jo.height = oc.height;
+        jo.out_width = oc.out_width;
+        jo.out_height = oc.out_height;
+        jo.sampling = oc.sampling;
+        jo.scale_num = oc.scale_num;
+        jo.scale_den = oc.scale_den;
+        jo.scale_origin_x = oc.scale_origin_x;
+        jo.scale_origin_y = oc.scale_origin_y;
+        ast = qwjpeg_stream_session_plan(session->jpeg, &jo, &jp);
+        if (ast != QW_STATUS_OK) {
+            return ast;
+        }
+        ow = request->out_width != 0u ? request->out_width : request->width;
+        oh = request->out_height != 0u ? request->out_height
+                                       : request->height;
+        if (ow == 0u || oh == 0u ||
+            (uint64_t)oh > UINT64_MAX / ((uint64_t)ow * 4u)) {
+            return QW_STATUS_ERR_RESOURCE_LIMIT;
+        }
+        out_bytes = (uint64_t)ow * oh * 4u;
+        if (out_bytes > (uint64_t)SIZE_MAX) {
+            return QW_STATUS_ERR_RESOURCE_LIMIT;
+        }
+        plan->source_width = oc.display_width;
+        plan->source_height = oc.display_height;
+        plan->x = request->x;
+        plan->y = request->y;
+        plan->width = request->width;
+        plan->height = request->height;
+        plan->out_width = ow;
+        plan->out_height = oh;
+        plan->orientation_applied = session->info.orientation;
+        plan->colour_policy = 0u;
+        imgs_fill_fallback_cost(plan, session->info.width,
+                                session->info.height,
+                                session->info.channels != 0u
+                                    ? session->info.channels
+                                    : 3u,
+                                8u, reader->size);
+        if (!jp.supported) {
+            plan->supported = 0u;
+            plan->path = 0u;
+            plan->fallback = imgs_jpeg_fallback(jp.fallback);
+            return QW_STATUS_OK;
+        }
+        if (jp.working_bytes == 0u) {
+            return QW_STATUS_ERR_RESOURCE_LIMIT;
+        }
+        plan->supported = 1u;
+        plan->path = QWIMAGE_REGION_PATH_SEQUENTIAL_SCAN;
+        plan->fallback = QWIMAGE_STREAM_FALLBACK_NONE;
+        plan->working_bytes = jp.working_bytes + out_bytes;
+        plan->session_bytes = qwjpeg_stream_session_fixed_bytes() +
+                              IMGS_SESSION_OVERHEAD;
+        plan->index_limit_bytes = qwjpeg_stream_index_limit_bytes();
+        plan->index_bytes = qwjpeg_stream_session_index_bytes(session->jpeg);
+        plan->output_bytes = out_bytes;
+        plan->cold_rows_scanned = jp.rows_scanned_estimate;
+        plan->warm_rows_scanned = jp.rows_scanned_estimate;
+        return QW_STATUS_OK;
+    }
     /* With a session, use the package's zero-read session plan computed from
      * the cached header (no host read_at calls, no allocation).  Without a
      * session, fall back to the non-allocating header probe (which reads only
@@ -749,6 +1102,8 @@ static QwStatus imgs_jpeg_plan(QwImagePixelsReader *reader,
     return QW_STATUS_OK;
 }
 
+#endif /* QWIMAGE_ENABLE_FORMAT_JPG */
+
 static void imgs_fill_fallback_cost(QwImagePixelsStreamPlan *plan,
                                     uint32_t width, uint32_t height,
                                     uint32_t channels, uint32_t bit_depth,
@@ -763,6 +1118,33 @@ static void imgs_fill_fallback_cost(QwImagePixelsStreamPlan *plan,
     plan->fallback_native_bytes = native;
     plan->fallback_output_bytes = output;
     plan->fallback_peak_bytes = input_bytes + native + output;
+}
+
+#if QWIMAGE_ENABLE_FORMAT_PNG
+static uint64_t imgs_png_pass_rows(uint32_t width, uint32_t height)
+{
+    static const uint32_t start_x[7] = {0u, 4u, 0u, 2u, 0u, 1u, 0u};
+    static const uint32_t start_y[7] = {0u, 0u, 4u, 0u, 2u, 0u, 1u};
+    static const uint32_t step_x[7] = {8u, 8u, 4u, 4u, 2u, 2u, 1u};
+    static const uint32_t step_y[7] = {8u, 8u, 8u, 4u, 4u, 2u, 2u};
+    uint64_t rows = 0u;
+    unsigned pass;
+    for (pass = 0u; pass < 7u; ++pass) {
+        uint64_t pw = width > start_x[pass]
+                          ? ((uint64_t)width - start_x[pass] +
+                             step_x[pass] - 1u) /
+                                step_x[pass]
+                          : 0u;
+        uint64_t ph = height > start_y[pass]
+                          ? ((uint64_t)height - start_y[pass] +
+                             step_y[pass] - 1u) /
+                                step_y[pass]
+                          : 0u;
+        if (pw != 0u && ph != 0u) {
+            rows += ph;
+        }
+    }
+    return rows;
 }
 
 static QwStatus imgs_png_plan(QwImagePixelsReader *reader,
@@ -804,12 +1186,23 @@ static QwStatus imgs_png_plan(QwImagePixelsReader *reader,
     imgs_fill_fallback_cost(plan, probe->width, probe->height,
                             texel_channels, probe->bit_depth, reader->size);
 
+    /* A session without a PNG stream handle means the linked PNG package
+     * refused it (for example an older PNG package on an interlaced source,
+     * or an animated APNG source).  Report that explicit fallback rather than
+     * claiming a native path this session cannot execute. */
+    if (session != NULL && session->png == NULL) {
+        plan->supported = 0u;
+        plan->path = 0u;
+        plan->fallback = session->png_fallback != 0u
+                             ? session->png_fallback
+                             : (probe->animated
+                                    ? QWIMAGE_STREAM_FALLBACK_FRAME_KIND
+                                    : QWIMAGE_STREAM_FALLBACK_FORMAT_NOT_NATIVE);
+        return QW_STATUS_OK;
+    }
     if (probe->animated) {
         streamable = 0;
         fallback = QWIMAGE_STREAM_FALLBACK_FRAME_KIND;
-    } else if (probe->interlace != 0u) {
-        streamable = 0;
-        fallback = QWIMAGE_STREAM_FALLBACK_INTERLACED;
     } else if (info != NULL) {
         if (info->frame_count != 1u ||
             info->sequence_kind != (uint8_t)QWIMAGE_SEQUENCE_SINGLE ||
@@ -852,9 +1245,12 @@ static QwStatus imgs_png_plan(QwImagePixelsReader *reader,
                             ? qwpng_stream_session_index_bytes(session->png)
                             : 0u;
     plan->output_bytes = (uint64_t)out_w * out_h * 4u;
-    plan->cold_rows_scanned = request->sampling == 2u ? probe->height
-                                                      : (uint64_t)request->y +
-                                                            request->height;
+    plan->cold_rows_scanned =
+        probe->interlace != 0u
+            ? imgs_png_pass_rows(probe->width, probe->height)
+            : (request->sampling == 2u
+                   ? probe->height
+                   : (uint64_t)request->y + request->height);
     plan->warm_rows_scanned = plan->cold_rows_scanned;
     if (session != NULL && session->png != NULL) {
         QwPngStreamOptions popts;
@@ -880,6 +1276,8 @@ static QwStatus imgs_png_plan(QwImagePixelsReader *reader,
     return QW_STATUS_OK;
 }
 
+#endif /* QWIMAGE_ENABLE_FORMAT_PNG */
+
 /* ----------------------------------------------------- PNG decode path ---- */
 
 static QwStatus imgs_map_status(QwStatus st, uint32_t *fallback,
@@ -887,7 +1285,9 @@ static QwStatus imgs_map_status(QwStatus st, uint32_t *fallback,
                                 uint64_t working, uint64_t output)
 {
     if (st == QW_STATUS_ERR_UNSUPPORTED) {
-        *fallback = QWIMAGE_STREAM_FALLBACK_INTERLACED;
+        /* Static Adam7 PNG is a native stream path now; an unsupported decode
+         * layout here is a non-native format/layout fallback, not interlace. */
+        *fallback = QWIMAGE_STREAM_FALLBACK_FORMAT_NOT_NATIVE;
     } else if (st == QW_STATUS_ERR_RESOURCE_LIMIT) {
         if (request->max_output_bytes != 0u &&
             output > request->max_output_bytes) {

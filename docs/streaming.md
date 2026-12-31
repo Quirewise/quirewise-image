@@ -1,4 +1,4 @@
-﻿# Positional streaming regions, sessions and cost plans (M7)
+# Positional streaming regions, sessions and cost plans (M7)
 
 This document is the public contract for the M7 streaming surface in
 `include/quirewise/image/pixels.h`.  It is append-only on top of the M6
@@ -24,7 +24,7 @@ Native paths in this revision:
 
 | Format | Path (`out_info->path`) | What it reads | Notes |
 |---|---|---|---|
-| PNG, non-interlaced, non-animated | `SEQUENTIAL_SCAN` (3) | header; rows from the nearest 4 MiB checkpoint to the target bottom | checkpoint/session index in the PNG package; 10 MiB index cap |
+| PNG, non-animated (non-interlaced or Adam7) | `SEQUENTIAL_SCAN` (3) | header; non-interlaced rows from the nearest 4 MiB checkpoint to the target bottom; Adam7 scans all seven pass row sequences | checkpoint/session index in the PNG package, 10 MiB index cap; Adam7 keeps no checkpoints (cold == warm == total pass rows) and uses one full-width row of working memory |
 | BMP 24/32-bit `BI_RGB` uncompressed | `NATIVE_REGION` (2) | header + only the needed slice of each target row | top-down and bottom-up rows, row padding, direct row seek |
 | JPEG baseline (E package `e404b25`+) | `SEQUENTIAL_SCAN` (3) | header + MCU rows from the nearest checkpoint to the target bottom | progressive/multi-scan/CMYK/12-bit/arithmetic sources currently return `FORMAT_NOT_NATIVE` |
 | TIFF/BigTIFF (F package `4055837`+) | `NATIVE_REGION` (2) | header/IFD + only the strips or tiles covering the request | uncompressed/PackBits/LZW/Deflate/CCITT G3/G4/JPEG strips or tiles, 64-bit offsets, multi-page |
@@ -33,7 +33,7 @@ Explicit fallbacks (`plan.supported == 0`, `plan.fallback`):
 
 | Condition | Fallback |
 |---|---|
-| interlaced PNG (Adam7) | `QWIMAGE_STREAM_FALLBACK_INTERLACED` |
+| interlaced PNG (Adam7) with a PNG package that lacks Adam7 streaming | `QWIMAGE_STREAM_FALLBACK_INTERLACED` (the updated PNG package streams static Adam7 natively) |
 | animated PNG or non-default frame | `QWIMAGE_STREAM_FALLBACK_FRAME_KIND` |
 | orientation tag 2..8 (JPEG/TIFF/PNG eXIf detected through `info`) | `QWIMAGE_STREAM_FALLBACK_ORIENTATION` |
 | format/layout without a native stream path (BMP RLE/bitfields/palette, JPEG progressive or unsupported coding, TIFF unsupported layout, other formats) | `QWIMAGE_STREAM_FALLBACK_FORMAT_NOT_NATIVE` |
@@ -239,8 +239,7 @@ Run `ctest --test-dir build --output-on-failure` after building with tests enabl
 
 `tests/image_stream_test.c` covers the Image contract: PNG plan/session,
 BMP 24/32-bit row-order/padding/sampling/cancel/budget negatives and
-RLE/interlace/APNG fallbacks, JPEG baseline region decoding against the
+RLE/APNG fallbacks, native static Adam7 streaming (plan, malformed data
+refusal and real RGB8/gray4 fixtures), JPEG baseline region decoding against the
 frozen `.rgb24` reference (max abs diff <= 4), and BigTIFF/PackBits TIFF full
 page + rational sampling against `.rgb24`.
-
-
