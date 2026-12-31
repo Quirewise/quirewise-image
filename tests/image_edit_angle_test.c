@@ -174,7 +174,6 @@ static void test_rotate_angle(void)
     QwImageEditSnapshot *pre = NULL, *cur = NULL;
     QwImageEditRotateAngleOptions options;
     QwImageEditHistoryInfo hist;
-    QwImagePixels raster;
     uint8_t tight[W * H * 4u];
     uint8_t *expected = NULL;
     uint32_t ew = 0u, eh = 0u;

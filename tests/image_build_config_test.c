@@ -159,7 +159,6 @@ static void check_fixture(const char *format, const char *name,
 int main(void)
 {
     const QwProvider *provider;
-    size_t count = 0u;
     size_t i;
     size_t expected_count = 0u;
     const char *const *provider_formats;

@@ -201,6 +201,7 @@ static void test_region_rotate(void)
               region.samples[(size_t)1 * region.stride + 3] ==
                   src.samples[(size_t)2 * src.stride + (size_t)(2 + 1) * 3],
           "region pixel mapping");
+    qwimage_pixels16_release(&region);
     CHECK(qwimage_pixels16_region(&src, 7, 0, 4, 3, &region) ==
               QW_STATUS_ERR_INVALID_ARGUMENT, "region out of bounds");
     CHECK(qwimage_pixels16_rotate(&src, 1, &rot) == QW_STATUS_OK, "rotate 90");
@@ -488,6 +489,7 @@ static void test_metadata(void)
     qwimage_pixels_release(&image);
     qwimage_pixels_buffer_release(encoded);
     qwimage_pixels_buffer_release(reencoded);
+    free(hdr);
 
     /* Corrupt iCCP CRC is diagnosed, never accepted. */
     {
