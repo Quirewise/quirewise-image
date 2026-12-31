@@ -10,9 +10,12 @@
  */
 
 #include "image_internal.h"
+#include "image_format_stubs.h"
 
 #include "image_registry.h"
+#if QWIMAGE_ENABLE_FORMAT_JPG
 #include "quirewise/jpeg/jpeg.h"
+#endif
 
 #include <stdint.h>
 #include <stdlib.h>
@@ -28,6 +31,7 @@ int qwimage_decode_page(const void *data, size_t size, QwPageImage *out_page)
         return QW_STATUS_ERR_INVALID_ARGUMENT;
     }
     memset(out_page, 0, sizeof(*out_page));
+#if QWIMAGE_ENABLE_FORMAT_JPG
     if (qwjpeg_probe(data, size)) {
         uint32_t width = 0u;
         uint32_t height = 0u;
@@ -36,6 +40,7 @@ int qwimage_decode_page(const void *data, size_t size, QwPageImage *out_page)
             return rc;
         }
     }
+#endif
     codecs = qwimage_read_codecs(&codec_count);
     for (index = 0u; index < codec_count; ++index) {
         const QwImageReadCodec *codec = &codecs[index];

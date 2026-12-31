@@ -11,13 +11,17 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stdatomic.h>
 
 #include "quirewise/core/core.h"
 #include "quirewise/image/image.h"
+#include "quirewise/image/adapter.h"
 
 #include "image_reader.h"
 #include "image_registry.h"
 #include "image_sequence.h"
+#include "image_build_features.h"
+#include "image_format_stubs.h"
 
 /* ---------------------------------------------------------------- helpers --- */
 
@@ -39,6 +43,84 @@ static const char *qw_image_basename(const char *path)
         base = backslash + 1;
     }
     return base[0] != '\0' ? base : "image";
+}
+
+static char qw_image_ascii_lower(char value)
+{
+    return value >= 'A' && value <= 'Z' ? (char)(value - 'A' + 'a') : value;
+}
+
+static int qw_image_text_equal(const char *left, const char *right)
+{
+    if (left == NULL || right == NULL) {
+        return 0;
+    }
+    while (*left != '\0' && *right != '\0') {
+        if (qw_image_ascii_lower(*left) != qw_image_ascii_lower(*right)) {
+            return 0;
+        }
+        ++left;
+        ++right;
+    }
+    return *left == '\0' && *right == '\0';
+}
+
+static const char *qw_image_canonical_format(const char *format)
+{
+    if (format == NULL) {
+        return NULL;
+    }
+    if (qw_image_text_equal(format, "jpeg") ||
+        qw_image_text_equal(format, "pjpg")) {
+        return "jpg";
+    }
+    if (qw_image_text_equal(format, "tif")) {
+        return "tiff";
+    }
+    if (qw_image_text_equal(format, "heif") ||
+        qw_image_text_equal(format, "hif")) {
+        return "heic";
+    }
+    return format;
+}
+
+static int qw_image_format_same(const char *left, const char *right)
+{
+    const char *a = qw_image_canonical_format(left);
+    const char *b = qw_image_canonical_format(right);
+    return a != NULL && b != NULL && qw_image_text_equal(a, b);
+}
+
+static int qw_image_extension_format(const char *path, char *out,
+                                     size_t out_size)
+{
+    const char *base;
+    const char *dot;
+    const QwExtension *extensions;
+    size_t count = 0u;
+    size_t i;
+    if (path == NULL || out == NULL || out_size == 0u) {
+        return 0;
+    }
+    base = qw_image_basename(path);
+    dot = strrchr(base, '.');
+    if (dot == NULL || dot[1] == '\0') {
+        return 0;
+    }
+    extensions = qwimage_registry_extensions(&count);
+    for (i = 0u; i < count; ++i) {
+        if (extensions[i].extension != NULL &&
+            extensions[i].format != NULL &&
+            qw_image_text_equal(extensions[i].extension, dot)) {
+            size_t length = strlen(extensions[i].format);
+            if (length + 1u > out_size) {
+                return 0;
+            }
+            memcpy(out, extensions[i].format, length + 1u);
+            return 1;
+        }
+    }
+    return 0;
 }
 
 static int qw_image_status_to_core(int reader_status, QwReport *report,
@@ -100,17 +182,18 @@ static int qw_image_read(const QwProvider *provider, QwSource *source,
     const char *mime;
     const char *path;
     const char *name;
+    QwImagePixelsInfo info;
+    char suffix_format[QWIMAGE_FORMAT_ID_SIZE];
+    int have_suffix;
+    const char *detected = NULL;
+    const char *hint;
     size_t zero = 0;
     int status;
 
-    (void)provider;
-
-    format = options != NULL && options->format_hint != NULL
-                 ? options->format_hint
-                 : "img";
     path = options != NULL ? options->source_path : NULL;
-    mime = qwimage_registry_mime(format);
     name = qw_image_basename(path);
+    hint = options != NULL ? qw_image_canonical_format(options->format_hint)
+                           : NULL;
 
     qw_limits_init(&limits);
     if (options != NULL) {
@@ -143,6 +226,47 @@ static int qw_image_read(const QwProvider *provider, QwSource *source,
         }
         return QW_STATUS_ERR_FORMAT;
     }
+    memset(&info, 0, sizeof(info));
+    if (qwimage_pixels_info(raw.data, raw.size, &info) == QW_STATUS_OK &&
+        info.detect != QWIMAGE_DETECT_UNKNOWN && info.format[0] != '\0') {
+        detected = info.format;
+    }
+    have_suffix = qw_image_extension_format(path, suffix_format,
+                                            sizeof(suffix_format));
+    if (detected != NULL) {
+        if (hint != NULL && hint[0] != '\0' &&
+            !qw_image_format_same(hint, detected) && report != NULL) {
+            qw_report_add_warning(
+                report, "image/format_hint_conflict",
+                "content detection overrides the explicit format hint",
+                provider != NULL && provider->id != NULL ? provider->id
+                                                         : "image");
+        }
+        if (have_suffix && !qw_image_format_same(suffix_format, detected) &&
+            report != NULL) {
+            qw_report_add_warning(
+                report, "image/format_suffix_conflict",
+                "content detection overrides the filename suffix",
+                provider != NULL && provider->id != NULL ? provider->id
+                                                         : "image");
+        }
+        format = detected;
+    } else if (hint != NULL && hint[0] != '\0') {
+        if (have_suffix && !qw_image_format_same(suffix_format, hint) &&
+            report != NULL) {
+            qw_report_add_warning(
+                report, "image/format_suffix_conflict",
+                "explicit format hint overrides the filename suffix",
+                provider != NULL && provider->id != NULL ? provider->id
+                                                         : "image");
+        }
+        format = hint;
+    } else if (have_suffix) {
+        format = suffix_format;
+    } else {
+        format = "img";
+    }
+    mime = qwimage_registry_mime(format);
 
     {
         size_t page_total = 1u;
@@ -537,76 +661,210 @@ static int qw_image_write_as(const QwDocument *document,
         {0, 0, 0, 0, 0, 0, 0},                                                \
         {"corpus/quirewise-image/image@1.0", NULL, 0, "reports/quirewise-image/image.json"}, NULL, 0};
 
+#if QWIMAGE_ENABLE_FORMAT_PNG
 QW_IMAGE_WRITE_PROVIDER(png, "png", "png")
+#endif
+#if QWIMAGE_ENABLE_FORMAT_BMP
 QW_IMAGE_WRITE_PROVIDER(bmp, "bmp", "bmp")
+#endif
+#if QWIMAGE_ENABLE_FORMAT_TIFF
 QW_IMAGE_WRITE_PROVIDER(tiff, "tiff", "tiff")
+#endif
+#if QWIMAGE_ENABLE_FORMAT_JPG
 QW_IMAGE_WRITE_PROVIDER(jpg, "jpg", "jpg")
+#endif
+#if QWIMAGE_ENABLE_FORMAT_WEBP
 QW_IMAGE_WRITE_PROVIDER(webp, "webp", "webp")
+#endif
+#if QWIMAGE_ENABLE_FORMAT_TGA
 QW_IMAGE_WRITE_PROVIDER(tga, "tga", "tga")
+#endif
+#if QWIMAGE_ENABLE_FORMAT_QOI
 QW_IMAGE_WRITE_PROVIDER(qoi, "qoi", "qoi")
+#endif
+#if QWIMAGE_ENABLE_FORMAT_PPM
 QW_IMAGE_WRITE_PROVIDER(ppm, "ppm", "ppm")
+#endif
+#if QWIMAGE_ENABLE_FORMAT_GIF
 QW_IMAGE_WRITE_PROVIDER(gif, "gif", "gif")
+#endif
+#if QWIMAGE_ENABLE_FORMAT_HDR
 QW_IMAGE_WRITE_PROVIDER(hdr, "hdr", "hdr")
+#endif
+#if QWIMAGE_ENABLE_FORMAT_SGI
 QW_IMAGE_WRITE_PROVIDER(sgi, "sgi", "sgi")
+#endif
+#if QWIMAGE_ENABLE_FORMAT_PCX
 QW_IMAGE_WRITE_PROVIDER(pcx, "pcx", "pcx")
+#endif
+#if QWIMAGE_ENABLE_FORMAT_PAM
 QW_IMAGE_WRITE_PROVIDER(pam, "pam", "pam")
+#endif
+#if QWIMAGE_ENABLE_FORMAT_MTV
 QW_IMAGE_WRITE_PROVIDER(mtv, "mtv", "mtv")
+#endif
+#if QWIMAGE_ENABLE_FORMAT_AVS
 QW_IMAGE_WRITE_PROVIDER(avs, "avs", "avs")
+#endif
+#if QWIMAGE_ENABLE_FORMAT_DDS
 QW_IMAGE_WRITE_PROVIDER(dds, "dds", "dds")
+#endif
+#if QWIMAGE_ENABLE_FORMAT_FF
 QW_IMAGE_WRITE_PROVIDER(ff, "ff", "ff")
+#endif
+#if QWIMAGE_ENABLE_FORMAT_AAI
 QW_IMAGE_WRITE_PROVIDER(aai, "aai", "aai")
+#endif
+#if QWIMAGE_ENABLE_FORMAT_RAS
 QW_IMAGE_WRITE_PROVIDER(ras, "ras", "ras")
+#endif
+#if QWIMAGE_ENABLE_FORMAT_MIFF
 QW_IMAGE_WRITE_PROVIDER(miff, "miff", "miff")
+#endif
+#if QWIMAGE_ENABLE_FORMAT_AVIF
 QW_IMAGE_WRITE_PROVIDER(avif, "avif", "avif")
+#endif
+#if QWIMAGE_ENABLE_FORMAT_HEIC
 QW_IMAGE_WRITE_PROVIDER(heic, "heic", "heic")
+#endif
 
 /* -------------------------------------------------------------- provider --- */
 
-static const QwProvider qw_image_provider_descriptor = {
-    "image",
-    "1",
-    qw_image_registry_formats,
-    QWIMAGE_REGISTRY_FORMAT_COUNT,
-    qw_image_registry_extensions,
-    QWIMAGE_REGISTRY_EXTENSION_COUNT,
-    {QW_VIEW_MASK(QW_VIEW_FIXED), QW_TIER_T2, QW_QUALITY_B, 0, qw_image_read},
-    {NULL, 0, QW_VIEW_MASK(QW_VIEW_FIXED), QW_VIEW_MASK(QW_VIEW_FIXED), 0,
-     QW_TIER_T3, QW_QUALITY_C, NULL},
-    {0, 0, 0, 0, 0, 0, 0},
-    {"corpus/quirewise-image/image@1.0", NULL, 0, "reports/quirewise-image/image.json"},
-    qw_image_registry_magic,
-    QWIMAGE_REGISTRY_MAGIC_COUNT};
+static QwProvider qw_image_provider_descriptor;
+static atomic_int qw_image_provider_ready = 0;
+static atomic_int qw_image_provider_lock = 0;
+
+static void qw_image_provider_init(void)
+{
+    size_t format_count = 0u;
+    size_t extension_count = 0u;
+    size_t magic_count = 0u;
+    const char *const *formats;
+    const QwExtension *extensions;
+    const QwMagic *magic;
+    if (atomic_load(&qw_image_provider_ready) != 0) {
+        return;
+    }
+    while (atomic_exchange(&qw_image_provider_lock, 1) != 0) {
+    }
+    if (atomic_load(&qw_image_provider_ready) == 0) {
+        formats = qwimage_registry_formats(&format_count);
+        extensions = qwimage_registry_extensions(&extension_count);
+        magic = qwimage_registry_magic(&magic_count);
+        qw_image_provider_descriptor.id = "image";
+        qw_image_provider_descriptor.version = "1";
+        qw_image_provider_descriptor.formats = formats;
+        qw_image_provider_descriptor.format_count = format_count;
+        qw_image_provider_descriptor.extensions = extensions;
+        qw_image_provider_descriptor.extension_count = extension_count;
+        qw_image_provider_descriptor.read.views =
+            QW_VIEW_MASK(QW_VIEW_FIXED);
+        qw_image_provider_descriptor.read.tier = QW_TIER_T2;
+        qw_image_provider_descriptor.read.quality = QW_QUALITY_B;
+        qw_image_provider_descriptor.read.repair_levels = 0u;
+        qw_image_provider_descriptor.read.run = qw_image_read;
+        qw_image_provider_descriptor.write.targets = NULL;
+        qw_image_provider_descriptor.write.target_count = 0u;
+        qw_image_provider_descriptor.write.accepts =
+            QW_VIEW_MASK(QW_VIEW_FIXED);
+        qw_image_provider_descriptor.write.native_views =
+            QW_VIEW_MASK(QW_VIEW_FIXED);
+        qw_image_provider_descriptor.write.preserves = 0u;
+        qw_image_provider_descriptor.write.tier = QW_TIER_T3;
+        qw_image_provider_descriptor.write.quality = QW_QUALITY_C;
+        qw_image_provider_descriptor.write.run = NULL;
+        memset(&qw_image_provider_descriptor.limits, 0,
+               sizeof(qw_image_provider_descriptor.limits));
+        qw_image_provider_descriptor.conformance.corpus =
+            "corpus/quirewise-image/image@1.0";
+        qw_image_provider_descriptor.conformance.oracle = NULL;
+        qw_image_provider_descriptor.conformance.oracle_count = 0u;
+        qw_image_provider_descriptor.conformance.report =
+            "reports/quirewise-image/image.json";
+        qw_image_provider_descriptor.magic = magic;
+        qw_image_provider_descriptor.magic_count = magic_count;
+        atomic_store(&qw_image_provider_ready, 1);
+    }
+    atomic_store(&qw_image_provider_lock, 0);
+}
 
 static const QwProvider *const qw_image_write_providers[] = {
+#if QWIMAGE_ENABLE_FORMAT_PNG
     &qw_image_png_provider,
+#endif
+#if QWIMAGE_ENABLE_FORMAT_BMP
     &qw_image_bmp_provider,
+#endif
+#if QWIMAGE_ENABLE_FORMAT_TIFF
     &qw_image_tiff_provider,
+#endif
+#if QWIMAGE_ENABLE_FORMAT_JPG
     &qw_image_jpg_provider,
+#endif
+#if QWIMAGE_ENABLE_FORMAT_WEBP
     &qw_image_webp_provider,
+#endif
+#if QWIMAGE_ENABLE_FORMAT_TGA
     &qw_image_tga_provider,
+#endif
+#if QWIMAGE_ENABLE_FORMAT_QOI
     &qw_image_qoi_provider,
+#endif
+#if QWIMAGE_ENABLE_FORMAT_PPM
     &qw_image_ppm_provider,
+#endif
+#if QWIMAGE_ENABLE_FORMAT_GIF
     &qw_image_gif_provider,
+#endif
+#if QWIMAGE_ENABLE_FORMAT_HDR
     &qw_image_hdr_provider,
+#endif
+#if QWIMAGE_ENABLE_FORMAT_SGI
     &qw_image_sgi_provider,
+#endif
+#if QWIMAGE_ENABLE_FORMAT_PCX
     &qw_image_pcx_provider,
+#endif
+#if QWIMAGE_ENABLE_FORMAT_PAM
     &qw_image_pam_provider,
+#endif
+#if QWIMAGE_ENABLE_FORMAT_MTV
     &qw_image_mtv_provider,
+#endif
+#if QWIMAGE_ENABLE_FORMAT_AVS
     &qw_image_avs_provider,
+#endif
+#if QWIMAGE_ENABLE_FORMAT_DDS
     &qw_image_dds_provider,
+#endif
+#if QWIMAGE_ENABLE_FORMAT_FF
     &qw_image_ff_provider,
+#endif
+#if QWIMAGE_ENABLE_FORMAT_AAI
     &qw_image_aai_provider,
+#endif
+#if QWIMAGE_ENABLE_FORMAT_RAS
     &qw_image_ras_provider,
+#endif
+#if QWIMAGE_ENABLE_FORMAT_MIFF
     &qw_image_miff_provider,
+#endif
+#if QWIMAGE_ENABLE_FORMAT_AVIF
     &qw_image_avif_provider,
-    &qw_image_heic_provider};
+#endif
+#if QWIMAGE_ENABLE_FORMAT_HEIC
+    &qw_image_heic_provider,
+#endif
+    NULL};
 
 const QwProvider *quirewise_image_provider(void) {
+    qw_image_provider_init();
     return &qw_image_provider_descriptor;
 }
 
 QwStatus quirewise_image_register(QwError *error) {
     size_t i;
+    qw_image_provider_init();
     int status = qw_registry_register(&qw_image_provider_descriptor, error);
     if (status != QW_STATUS_OK) {
         return status;
@@ -614,6 +872,9 @@ QwStatus quirewise_image_register(QwError *error) {
     for (i = 0; i < sizeof(qw_image_write_providers) /
                         sizeof(qw_image_write_providers[0]);
          i++) {
+        if (qw_image_write_providers[i] == NULL) {
+            break;
+        }
         status = qw_registry_register(qw_image_write_providers[i], error);
         if (status != QW_STATUS_OK) {
             return status;

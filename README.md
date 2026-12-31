@@ -71,7 +71,23 @@ rules, so `quirewise read` and `convert` reach them without `--format`. WebP is
 registered with its `.webp` extension and `RIFF/WEBP` signature.
 
 CMake target: `Quirewise::Image`
-Public headers: `quirewise/image/image.h`, `quirewise/image/pixels.h`
+Public headers: `quirewise/image/image.h`, `quirewise/image/pixels.h`,
+`quirewise/image/build.h`, `quirewise/image/adapter.h`
+
+## Build profiles and adapter declarations (M8-A2)
+
+`QUIREWISE_IMAGE_PROFILE` selects `Minimal`, `Basic`, `Standard`,
+`Professional`, `Full` (the default) or `Custom` with an explicit
+`QUIREWISE_IMAGE_FORMATS` list / per-format switches. Disabled formats and
+their codec packages are not searched, linked, registered or advertised.
+`quirewise/image/build.h` reports the compiled profile/formats/targets at
+runtime, and `quirewise/image/adapter.h` declares each adapter's probe,
+variants, metadata, region decode, sequence, write target, native-payload and
+limit policy. Content detection wins over an explicit hint, which wins over
+the filename suffix; conflicting hints/suffixes are reported as warnings. See
+[docs/build-profiles.md](docs/build-profiles.md) for the exact profiles,
+dependency closure, diagnostics, native-payload boundary and ALG3 scan
+integration boundary.
 
 ## Source layout, registry and capabilities
 
@@ -176,10 +192,13 @@ and maps results through the public `QwImagePixels` contract:
 The following are **not** claimed as supported by the PNG path here:
 
 - **APNG**: frame composition is implemented (local `fcTL` frames,
-  multiple `fdAT` chunks, canvas offsets, blend/dispose, acTL/fcTL
-  validation, one provider page per frame; see the multi-frame section below).
-  APNG writing is not implemented; frame delay/loop are not exposed through
-  the public/IR surface.
+  multiple `fdAT` chunks, canvas offsets, blend/dispose, one provider page per
+  frame; see the multi-frame section below).  APNG chunk validation/frame
+  control/per-frame PNG assembly is delegated to the standalone
+  quirewise-png `qwpng_apng_*` API; Image keeps sequence scheduling and
+  composition.  APNG writing is not exposed through Image yet (the standalone
+  PNG writer exists); frame delay/loop are not exposed through the public/IR
+  surface.
 - **Transparent PNG → PDF write-back (SMask)**: belongs to the CLI integration work; the
   PDF write path keeps its own PDF-specific soft-mask / bilevel / PDF-A logic.
 - **Colour-space/HDR chunks** (`cHRM`, `gAMA`, `iCCP`, `sBIT`, `sRGB`, `cICP`,
@@ -253,10 +272,29 @@ behaviour. GIF uses animation frame indexes of the composed screen canvas
 APNG uses composed animation frame indexes; DICOM uses frame indexes;
 DCX uses page indexes; PSD/PSB index 0 is the composite and `1..N` are layers;
 all other formats expose one image. Full semantics are in
-[docs/format-families.md](docs/format-families.md). The Gray8 scan-correction
-policy (illumination flattening, deskew, crop, perspective/dewarp, half-page
-split) lives in the private `src/processing/` module, is not installed and is
-pinned by `image_scan_test`.
+The M7 Legacy Gray8 scan-correction helpers (src/processing/) and the Legacy
+backend are retired: they are no longer built or duplicated (the whole M7
+baseline remains the fallback). The public quirewise/image/scan.h session
+(src/scan, QUIREWISE_IMAGE_SCAN_BACKEND=Vision, default) is built and
+installed; Off or ENABLE_SCAN=OFF omits it and never links Vision. Image owns
+snapshots/previews/apply/undo/budgets while Vision detects and ImgProc applies
+pixels. Apply admission may evict the oldest inactive snapshots (never the
+original, current or current undo chain) to satisfy max_bytes/max_snapshots;
+previews are read-only and never evict, and qwimage_scan_preview_split
+preflights its full peak before allocating. ImgProc is always linked for the
+public pixel transforms (quirewise/image/transform.h, ALG3 Image Phase A);
+Vision is linked only by the Vision scan backend, which also installs scan.h.
+
+The public `quirewise/image/edit.h` project surface (ALG3 Image Phase B slice
+B0) lets Image own the immutable project state: canvas, RGBA resources,
+placements in paint order, shared-resource references, snapshots and undo.
+It provides create-from-RGBA, immutable snapshots with instance iteration and
+borrowed read-only rasters, duplicate (shared resource), per-instance
+grayscale, quarter-turn rotation through ImgProc, crop, legacy-mapped
+rational scale, undo, a parts builder for IR/project loaders and
+provenance-aware RGBA creation. SDK project APIs now delegate to this module
+(slice B1b); arbitrary-angle rotation is exposed as
+`qwimage_edit_rotate_angle()` (slice B2) and resamples through ImgProc.
 
 ## WebP codec
 
@@ -506,9 +544,24 @@ positional streaming API with a non-allocating cost plan and a reusable
 session: `qwimage_pixels_stream_plan_from()`,
 `qwimage_pixels_stream_session_create()/decode()/release()` and the
 stateless `qwimage_pixels_decode_stream_from()`.  Native paths cover PNG
-(checkpointed sequential scan), JPEG baseline (package MCU-row scan), BMP
+(checkpointed sequential scan for non-interlaced, seven-pass constant-memory
+scan for Adam7), JPEG baseline (package MCU-row scan), BMP
 24/32-bit `BI_RGB` (direct row seek) and TIFF/BigTIFF strips/tiles; other
 layouts return an explicit fallback instead of a silent full decode.
 Cost fields, sampling/tie rules, budgets, cancellation, alpha semantics and
-limits (no ICC/gamma transform; interlaced/animated PNG fallback; JPEG
-progressive pending) are specified in [docs/streaming.md](docs/streaming.md).
+limits (no ICC/gamma transform; animated PNG fallback; no Adam7 checkpoint
+reuse yet; JPEG progressive pending) are specified in
+[docs/streaming.md](docs/streaming.md).
+
+## Native 16-bit precision, metadata and APNG write
+
+Additive headers `quirewise/image/precision.h` (host-endian 16-bit raster,
+lossless 16-bit rotate/crop edit session with undo and retained original,
+explicit down-conversion report for the legacy 8-bit decode),
+`quirewise/image/metadata.h` (ICC/gAMA/cHRM/sBIT/sRGB/cICP/HDR/text metadata
+read, authorized removal and chunk-preserving embed, plus PNG encode helpers)
+and `quirewise/image/apng_write.h` (8-bit and 16-bit APNG write scheduling
+delegated to `quirewise-png`) extend the 8-bit contract without changing it.
+Format rules remain in `quirewise-png`; colour management (ICC/gamma/HDR
+transforms) is not applied.  Details and limits are in
+[docs/precision-and-metadata.md](docs/precision-and-metadata.md).

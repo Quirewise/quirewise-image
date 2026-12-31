@@ -1,3 +1,4 @@
+#if QWIMAGE_ENABLE_FORMAT_TIFF
 /* TIFF reader -> Image reader adapter that keeps Image byte counters. */
 static QwStatus info_tiff_read_cb(void *context, uint64_t offset, uint8_t *dst,
                                   size_t len, size_t *got)
@@ -41,6 +42,11 @@ static QwStatus info_tiff_reader(QwImagePixelsReader *reader,
     so.user = reader;
     so.total_size = reader->size;
     so.page_index = 0u;
+#ifdef QW_TIFF_STREAM_FLAG_STORED_ORIENTATION
+    /* The stream path can read stored-coordinate windows of oriented pages;
+     * Image applies the display mapping/orientation for AUTO requests. */
+    so.flags |= QW_TIFF_STREAM_FLAG_STORED_ORIENTATION;
+#endif
     memset(&probe, 0, sizeof(probe));
     st = qwtiff_stream_probe(&so, &probe);
     if (st != QW_STATUS_OK) {
@@ -117,7 +123,9 @@ static QwStatus info_tiff_reader(QwImagePixelsReader *reader,
     }
     return QW_STATUS_OK;
 }
+#endif /* QWIMAGE_ENABLE_FORMAT_TIFF */
 
+#if QWIMAGE_ENABLE_FORMAT_BMP
 static QwStatus info_bmp_reader(QwImagePixelsReader *reader,
                                 QwImagePixelsInfo *info)
 {
@@ -146,7 +154,9 @@ static QwStatus info_bmp_reader(QwImagePixelsReader *reader,
     info_fill_bmp(&h, info);
     return QW_STATUS_OK;
 }
+#endif /* QWIMAGE_ENABLE_FORMAT_BMP */
 
+#if QWIMAGE_ENABLE_FORMAT_GIF
 /* Positional GIF scan: logical screen + block stream.  Image descriptors and
  * extension blocks are read; LZW image data and sub-block payloads are
  * skipped by offset (only the tiny GCE/NETSCAPE metadata is inspected). */
@@ -348,7 +358,9 @@ static QwStatus info_gif_reader(QwImagePixelsReader *reader,
     }
     return QW_STATUS_OK;
 }
+#endif /* QWIMAGE_ENABLE_FORMAT_GIF */
 
+#if QWIMAGE_ENABLE_FORMAT_WEBP
 /* Positional WebP scan: RIFF chunk headers plus only the prefixes needed for
  * VP8X flags/canvas, ANIM loop, ANMF frame/alpha detection, or still VP8/VP8L
  * dimensions.  Image payloads (and any metadata payloads) are skipped. */
@@ -517,7 +529,9 @@ static QwStatus info_webp_reader(QwImagePixelsReader *reader,
     }
     return QW_STATUS_OK;
 }
+#endif /* QWIMAGE_ENABLE_FORMAT_WEBP */
 
+#if QWIMAGE_ENABLE_FORMAT_PNG
 static QwStatus info_png_reader(QwImagePixelsReader *reader,
                                 QwImagePixelsInfo *info)
 {
@@ -651,7 +665,7 @@ static QwStatus info_png_reader(QwImagePixelsReader *reader,
         info->out_format = (uint8_t)QWIMAGE_PIXEL_RGBA32;
     }
     info->operations = QWIMAGE_PIXELS_OP_DECODE;
-    if (have_actl) {
+    if (have_actl && QWIMAGE_ENABLE_FORMAT_APNG) {
         if (actl_frames == 0u || (uint64_t)fc_tl_count != actl_frames) {
             info->detect = QWIMAGE_DETECT_CORRUPT;
             return QW_STATUS_OK;
@@ -674,6 +688,7 @@ static QwStatus info_png_reader(QwImagePixelsReader *reader,
     }
     return QW_STATUS_OK;
 }
+#endif /* QWIMAGE_ENABLE_FORMAT_PNG */
 
 QwStatus qwimage_pixels_info_from(QwImagePixelsReader *reader,
                                   QwImagePixelsInfo *out_info)
@@ -715,24 +730,36 @@ QwStatus qwimage_pixels_info_from(QwImagePixelsReader *reader,
             return QW_STATUS_OK;
         }
         tag = info_prefix_tag(prefix, sizeof(prefix));
+#if QWIMAGE_ENABLE_FORMAT_PNG
         if (tag == INFO_TAG_PNG && reader->size > QWINFO_FULL_READ_LIMIT) {
             return info_png_reader(reader, out_info);
         }
+#endif
+#if QWIMAGE_ENABLE_FORMAT_BMP
         if (tag == INFO_TAG_BMP) {
             return info_bmp_reader(reader, out_info);
         }
+#endif
+#if QWIMAGE_ENABLE_FORMAT_JPG
         if (tag == INFO_TAG_JPEG && reader->size > QWINFO_FULL_READ_LIMIT) {
             return info_jpeg_reader(reader, out_info);
         }
+#endif
+#if QWIMAGE_ENABLE_FORMAT_GIF
         if (tag == INFO_TAG_GIF && reader->size > QWINFO_FULL_READ_LIMIT) {
             return info_gif_reader(reader, out_info);
         }
+#endif
+#if QWIMAGE_ENABLE_FORMAT_WEBP
         if (tag == INFO_TAG_WEBP && reader->size > QWINFO_FULL_READ_LIMIT) {
             return info_webp_reader(reader, out_info);
         }
+#endif
+#if QWIMAGE_ENABLE_FORMAT_TIFF
         if (tag == INFO_TAG_TIFF && reader->size > QWINFO_FULL_READ_LIMIT) {
             return info_tiff_reader(reader, out_info);
         }
+#endif
         {
             uint64_t read_limit = reader->size;
             if (reader->size > QWINFO_FULL_READ_LIMIT) {

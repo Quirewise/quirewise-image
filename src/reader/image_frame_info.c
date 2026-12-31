@@ -11,8 +11,11 @@
 
 #include "image_internal.h"
 #include "image_sequence.h"
+#include "image_format_stubs.h"
 
+#if QWIMAGE_ENABLE_FORMAT_TIFF
 #include "quirewise/tiff/tiff.h"
+#endif
 
 #include <stdlib.h>
 #include <string.h>
@@ -58,6 +61,7 @@ static int apng_frame_rect(const uint8_t *d, size_t n, size_t index,
 }
 
 /* TIFF reader adapter for positional page info (keeps Image reader counters). */
+#if QWIMAGE_ENABLE_FORMAT_TIFF
 static QwStatus finfo_tiff_read(void *context, uint64_t offset, uint8_t *dst,
                                 size_t len, size_t *got)
 {
@@ -76,6 +80,7 @@ static QwStatus finfo_tiff_read(void *context, uint64_t offset, uint8_t *dst,
     *got = g;
     return QW_STATUS_OK;
 }
+#endif /* QWIMAGE_ENABLE_FORMAT_TIFF */
 
 /* GIF frame rectangle (Image descriptor) for `index`; 0 when unavailable. */
 static int gif_frame_rect(const uint8_t *d, size_t n, size_t index,
@@ -158,6 +163,7 @@ QwStatus qwimage_pixels_frame_info(const void *data, size_t size,
         return QW_STATUS_OK;
     }
 
+#if QWIMAGE_ENABLE_FORMAT_TIFF
     if (strcmp(info.format, "tiff") == 0) {
         QwTiffPageInfo page;
         size_t index = is_default ? 0u : frame_index;
@@ -175,6 +181,7 @@ QwStatus qwimage_pixels_frame_info(const void *data, size_t size,
         out_info->loop_count = 0u;
         return QW_STATUS_OK;
     }
+#endif
 
     if (strcmp(info.format, "gif") == 0) {
         int animated = info.animation_frame_count > 0u;
@@ -294,6 +301,7 @@ QwStatus qwimage_pixels_frame_info_from(QwImagePixelsReader *reader,
     if (!is_default && (uint64_t)frame_index >= info.frame_count) {
         return QW_STATUS_ERR_INVALID_ARGUMENT;
     }
+#if QWIMAGE_ENABLE_FORMAT_TIFF
     if (strcmp(info.format, "tiff") == 0) {
         QwTiffReader tr;
         QwTiffPageInfo page;
@@ -317,6 +325,7 @@ QwStatus qwimage_pixels_frame_info_from(QwImagePixelsReader *reader,
         out_info->loop_count = 0u;
         return QW_STATUS_OK;
     }
+#endif
     if (strcmp(info.format, "jpg") == 0 || strcmp(info.format, "bmp") == 0 ||
         (strcmp(info.format, "png") == 0 && info.frame_count == 1u)) {
         out_info->kind = (uint32_t)QWIMAGE_FRAME_DEFAULT;

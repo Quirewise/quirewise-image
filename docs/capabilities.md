@@ -1,4 +1,4 @@
-﻿# Image capability statement (registry-aligned)
+# Image capability statement (registry-aligned)
 
 This document states what `quirewise-image` actually reads and writes, how the
 format registry declares it, and what remains unsupported or pending. The
@@ -617,11 +617,11 @@ timeline (UNSUPPORTED).
 (`QwImagePixelsStreamRequest/Info`, `QwImagePixelsStreamPlan`,
 `QwImagePixelsStreamSession`); the full contract, cost formulas, sampling
 tie rule, fallback table and examples are in
-[streaming.md](streaming.md).  Streamed native paths exist for non-interlaced
-non-animated PNG, uncompressed 24/32-bit BMP `BI_RGB`, baseline JPEG (through
+[streaming.md](streaming.md).  Streamed native paths exist for non-animated PNG
+(non-interlaced checkpointed rows and static Adam7 seven-pass scans),
+uncompressed 24/32-bit BMP `BI_RGB`, baseline JPEG (through
 the quirewise-jpeg positional stream API) and TIFF/BigTIFF strips/tiles
-(through the quirewise-tiff positional stream API).  Interlaced/animated
-PNG, orientation tags 2..8, multi-frame requests, unsupported BMP layouts
+(through the quirewise-tiff positional stream API).  Animated PNG, orientation tags 2..8, multi-frame requests, unsupported BMP layouts
 and progressive/unsupported JPEG codings are explicit fallbacks
 (`supported = 0`, `fallback` set); the Image stream entry never silently
 full-decodes.  M7 adds no ICC or gamma transform: streamed pixels are codec

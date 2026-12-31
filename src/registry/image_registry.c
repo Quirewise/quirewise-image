@@ -17,6 +17,11 @@
 #include "adapters.h"
 #include "core/byte_utils.h"
 #include "image_internal.h"
+#include "image_build_features.h"
+#include "image_format_stubs.h"
+#include "quirewise/image/build.h"
+
+#include <stdatomic.h>
 
 /* ------------------------------------------------------------ formats ---- */
 
@@ -100,11 +105,6 @@ static const QwImageFormatMime qw_image_mime_table[] = {
     QW_IMAGE_FORMAT_TABLE(QW_IMAGE_MIME_ENTRY)
 #undef QW_IMAGE_MIME_ENTRY
 };
-_Static_assert(sizeof(qw_image_registry_formats) /
-                       sizeof(qw_image_registry_formats[0]) ==
-                   QWIMAGE_REGISTRY_FORMAT_COUNT,
-               "format table count mismatch");
-
 /* ------------------------------------------------------------- targets --- */
 
 const char *const qw_image_registry_targets[] = {
@@ -132,11 +132,6 @@ static const QwImageTargetFormat qw_image_target_formats[] = {
     {"aai", QWIMAGE_ENCODE_AAI},      {"ras", QWIMAGE_ENCODE_RAS},
     {"sun", QWIMAGE_ENCODE_RAS},      {"miff", QWIMAGE_ENCODE_MIFF},
     {"avif", QWIMAGE_ENCODE_AVIF},    {"heic", QWIMAGE_ENCODE_HEIC}};
-_Static_assert(sizeof(qw_image_registry_targets) /
-                       sizeof(qw_image_registry_targets[0]) ==
-                   QWIMAGE_REGISTRY_TARGET_COUNT,
-               "target table count mismatch");
-
 /* --------------------------------------------------------- extensions --- */
 
 const QwExtension qw_image_registry_extensions[] = {
@@ -167,11 +162,6 @@ const QwExtension qw_image_registry_extensions[] = {
     {".viff", "viff"},  {".otb", "otb"},    {".mat", "mat"},
     {".avif", "avif"},  {".heic", "heic"},  {".heif", "heic"},
     {".hif", "heic"},   {".jxl", "jxl"}};
-_Static_assert(sizeof(qw_image_registry_extensions) /
-                       sizeof(qw_image_registry_extensions[0]) ==
-                   QWIMAGE_REGISTRY_EXTENSION_COUNT,
-               "extension table count mismatch");
-
 /* -------------------------------------------------------------- magic --- */
 
 static const uint8_t qw_magic_png[] = {0x89u, 'P', 'N', 'G', 0x0Du, 0x0Au,
@@ -346,239 +336,440 @@ const QwMagic qw_image_registry_magic[] = {
     {qw_magic_xwd_v8, sizeof(qw_magic_xwd_v8), 0, "xwd", 88},
     {qw_magic_mat, sizeof(qw_magic_mat), 0, "mat", 85},
     {qw_magic_imtxt, sizeof(qw_magic_imtxt), 0, "imtxt", 85}};
-_Static_assert(sizeof(qw_image_registry_magic) /
-                       sizeof(qw_image_registry_magic[0]) ==
-                   QWIMAGE_REGISTRY_MAGIC_COUNT,
-               "magic table count mismatch");
-
 /* -------------------------------------------------------- read codecs --- */
 
+#if QWIMAGE_ENABLE_FORMAT_PNM
 static int qwimage_pnm_or_pam_probe(const void *data, size_t size)
 {
     return qwimage_pnm_probe(data, size) || qwimage_pam_probe(data, size);
 }
+#endif
 
+#if QWIMAGE_ENABLE_FORMAT_APNG
 static int qwimage_apng_decode_default(const void *data, size_t size,
                                        QwPageImage *out_page)
 {
     return qwimage_apng_decode_frame(data, size, 0u, out_page);
 }
+#endif
 
+#if QWIMAGE_ENABLE_FORMAT_ICO
 static int qwimage_ico_decode_best_entry(const void *data, size_t size,
                                          QwPageImage *out_page)
 {
     return qwimage_icon_decode_best(data, size, QW_ICON_CONTAINER_ICO,
                                     out_page);
 }
+#endif
 
+#if QWIMAGE_ENABLE_FORMAT_CUR
 static int qwimage_cur_decode_best_entry(const void *data, size_t size,
                                          QwPageImage *out_page)
 {
     return qwimage_icon_decode_best(data, size, QW_ICON_CONTAINER_CUR,
                                     out_page);
 }
+#endif
 
+#if QWIMAGE_ENABLE_FORMAT_DCX
 static int qwimage_dcx_decode_default(const void *data, size_t size,
                                       QwPageImage *out_page)
 {
     return qwimage_dcx_decode_page(data, size, 0u, out_page);
 }
+#endif
 
+#if QWIMAGE_ENABLE_FORMAT_TIFF
 static int qwimage_tiff_decode_default(const void *data, size_t size,
                                        QwPageImage *out_page)
 {
     return qwimage_tiff_decode_page((const uint8_t *)data, size, 0u,
                                     out_page);
 }
+#endif
 
 /* Recognition priority is significant and matches the pre-layering dispatcher:
  * every probe that used to run before the JPEG fallback keeps its position.
  * The JPEG entry is last; image_decode.c validates JPEG dimensions before the
  * ordered probes so malformed JPEG input still reports a format error. */
 static const QwImageReadCodec qw_image_read_codecs[] = {
+#if QWIMAGE_ENABLE_FORMAT_PNG
     {"png", qwimage_png_probe, qwimage_png_decode_page,
      QWIMAGE_CODEC_REGISTERED},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_BMP
     {"bmp", qwimage_bmp_probe, qwimage_bmp_decode_page,
      QWIMAGE_CODEC_REGISTERED},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_GIF
     {"gif", qwimage_gif_probe, qwimage_gif_decode_page,
      QWIMAGE_CODEC_REGISTERED},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_JP2
     {"jp2", qwimage_jp2_probe, qwimage_jp2_decode_page,
      QWIMAGE_CODEC_REGISTERED},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_PSD
     {"psd", qwimage_psd_probe, qwimage_psd_decode_page,
      QWIMAGE_CODEC_REGISTERED},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_HDR
     {"hdr", qwimage_hdr_probe, qwimage_hdr_decode_page,
      QWIMAGE_CODEC_REGISTERED},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_AVIF
     {"avif", qwimage_avif_probe, qwimage_avif_decode_page,
      QWIMAGE_CODEC_REGISTERED},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_HEIC
     {"heic", qwimage_heic_probe, qwimage_heic_decode_page,
      QWIMAGE_CODEC_REGISTERED},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_JXL
     {"jxl", qwimage_jxl_probe, qwimage_jxl_decode_page,
      QWIMAGE_CODEC_REGISTERED},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_PNM
     {"pnm", qwimage_pnm_or_pam_probe, qwimage_pnm_decode_page,
      QWIMAGE_CODEC_REGISTERED},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_QOI
     {"qoi", qwimage_qoi_probe, qwimage_qoi_decode_page,
      QWIMAGE_CODEC_REGISTERED},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_WBMP
     {"wbmp", qwimage_wbmp_probe, qwimage_wbmp_decode_page,
      QWIMAGE_CODEC_REGISTERED},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_PCX
     {"pcx", qwimage_pcx_probe, qwimage_pcx_decode_page,
      QWIMAGE_CODEC_REGISTERED},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_PFM
     {"pfm", qwimage_pfm_probe, qwimage_pfm_decode_page,
      QWIMAGE_CODEC_REGISTERED},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_DDS
     {"dds", qwimage_dds_probe, qwimage_dds_decode_page,
      QWIMAGE_CODEC_REGISTERED},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_XPM
     {"xpm", qwimage_xpm_probe, qwimage_xpm_decode_page,
      QWIMAGE_CODEC_REGISTERED},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_SGI
     {"sgi", qwimage_sgi_probe, qwimage_sgi_decode_page,
      QWIMAGE_CODEC_REGISTERED},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_RAS
     {"ras", qwimage_ras_probe, qwimage_ras_decode_page,
      QWIMAGE_CODEC_REGISTERED},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_DCM
     {"dcm", qwimage_dcm_probe, qwimage_dcm_decode_page,
      QWIMAGE_CODEC_REGISTERED},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_PSB
     {"psb", qwimage_psb_probe, qwimage_psb_decode_page,
      QWIMAGE_CODEC_REGISTERED},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_MIFF
     {"miff", qwimage_miff_probe, qwimage_miff_decode_page,
      QWIMAGE_CODEC_REGISTERED},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_MNG
     {"mng", qwimage_mng_probe, qwimage_mng_decode_page,
      QWIMAGE_CODEC_REGISTERED},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_JNG
     {"jng", qwimage_jng_probe, qwimage_jng_decode_page,
      QWIMAGE_CODEC_REGISTERED},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_SF3
     {"sf3", qwimage_sf3_probe, qwimage_sf3_decode_page,
      QWIMAGE_CODEC_REGISTERED},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_VIPS
     {"vips", qwimage_vips_probe, qwimage_vips_decode_page,
      QWIMAGE_CODEC_REGISTERED},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_PDB
     {"pdb", qwimage_pdb_probe, qwimage_pdb_decode_page,
      QWIMAGE_CODEC_REGISTERED},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_CIN
     {"cin", qwimage_cineon_probe, qwimage_cineon_decode_page,
      QWIMAGE_CODEC_REGISTERED},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_IPL
     {"ipl", qwimage_ipl_probe, qwimage_ipl_decode_page,
      QWIMAGE_CODEC_REGISTERED},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_PGX
     {"pgx", qwimage_pgx_probe, qwimage_pgx_decode_page,
      QWIMAGE_CODEC_REGISTERED},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_XV
     {"xv", qwimage_xv_probe, qwimage_xv_decode_page,
      QWIMAGE_CODEC_REGISTERED},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_WPG
     {"wpg", qwimage_wpg_probe, qwimage_wpg_decode_page,
      QWIMAGE_CODEC_REGISTERED},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_AAI
     {"aai", qwimage_aai_probe, qwimage_aai_decode_page,
      QWIMAGE_CODEC_REGISTERED},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_FL32
     {"fl32", qwimage_fl32_probe, qwimage_fl32_decode_page,
      QWIMAGE_CODEC_REGISTERED},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_PICT
     {"pict", qwimage_pict_probe, qwimage_pict_decode_page,
      QWIMAGE_CODEC_REGISTERED},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_APNG
     {"apng", qwimage_apng_probe, qwimage_apng_decode_default,
      QWIMAGE_CODEC_REGISTERED},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_DCX
     {"dcx", qwimage_dcx_probe, qwimage_dcx_decode_default,
      QWIMAGE_CODEC_REGISTERED},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_FF
     {"ff", qwimage_farbfeld_probe, qwimage_farbfeld_decode_page,
      QWIMAGE_CODEC_REGISTERED},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_FITS
     {"fits", qwimage_fits_probe, qwimage_fits_decode_page,
      QWIMAGE_CODEC_REGISTERED},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_CAL
     {"cal", qwimage_cals_probe, qwimage_cals_decode_page,
      QWIMAGE_CODEC_REGISTERED},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_VICAR
     {"vicar", qwimage_vicar_probe, qwimage_vicar_decode_page,
      QWIMAGE_CODEC_REGISTERED},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_DPX
     {"dpx", qwimage_dpx_probe, qwimage_dpx_decode_page,
      QWIMAGE_CODEC_REGISTERED},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_AVS
     {"avs", qwimage_avs_probe, qwimage_avs_decode_page,
      QWIMAGE_CODEC_REGISTERED},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_MTV
     {"mtv", qwimage_mtv_probe, qwimage_mtv_decode_page,
      QWIMAGE_CODEC_REGISTERED},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_DIB
     {"dib", qwimage_dib_probe, qwimage_dib_decode_page,
      QWIMAGE_CODEC_REGISTERED},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_PALM
     {"palm", qwimage_palm_probe, qwimage_palm_decode_page,
      QWIMAGE_CODEC_REGISTERED},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_XWD
     {"xwd", qwimage_xwd_probe, qwimage_xwd_decode_page,
      QWIMAGE_CODEC_REGISTERED},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_SIXEL
     {"sixel", qwimage_sixel_probe, qwimage_sixel_decode_page,
      QWIMAGE_CODEC_REGISTERED},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_IMTXT
     {"imtxt", qwimage_txt_probe, qwimage_txt_decode_page,
      QWIMAGE_CODEC_REGISTERED},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_EXR
     {"exr", qwimage_exr_probe, qwimage_exr_decode_page,
      QWIMAGE_CODEC_REGISTERED},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_VIFF
     {"viff", qwimage_viff_probe, qwimage_viff_decode_page,
      QWIMAGE_CODEC_REGISTERED},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_OTB
     {"otb", qwimage_otb_probe, qwimage_otb_decode_page,
      QWIMAGE_CODEC_REGISTERED},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_MAT
     {"mat", qwimage_mat_probe, qwimage_mat_decode_page,
      QWIMAGE_CODEC_REGISTERED},
+#endif
     /* RAW is recognised for diagnostics only; its decoder is a placeholder
      * that always reports UNSUPPORTED and it is not a readable format. */
+#if QWIMAGE_CODEC_RAW
     {"raw", qwimage_raw_probe, qwimage_raw_decode_page,
      QWIMAGE_CODEC_PROBE_ONLY},
+#endif
     /* XCF and PIC decoders exist in-tree but are unregistered and untested;
      * they stay reachable through decode for backwards compatibility, are not
      * advertised as supported, and are pending a wiring/removal decision. */
+#if QWIMAGE_CODEC_XCF
     {"xcf", qwimage_xcf_probe, qwimage_xcf_decode_page,
      QWIMAGE_CODEC_EXPERIMENTAL},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_XBM
     {"xbm", qwimage_xbm_probe, qwimage_xbm_decode_page,
      QWIMAGE_CODEC_REGISTERED},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_ICO
     {"ico", qwimage_ico_probe, qwimage_ico_decode_best_entry,
      QWIMAGE_CODEC_REGISTERED},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_CUR
     {"cur", qwimage_cur_probe, qwimage_cur_decode_best_entry,
      QWIMAGE_CODEC_REGISTERED},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_TIFF
     {"tiff", qwimage_tiff_probe, qwimage_tiff_decode_default,
      QWIMAGE_CODEC_REGISTERED},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_TGA
     {"tga", qwimage_tga_probe, qwimage_tga_decode_page,
      QWIMAGE_CODEC_REGISTERED},
+#endif
+#if QWIMAGE_CODEC_PIC
     {"pic", qwimage_pic_probe, qwimage_pic_decode_page,
      QWIMAGE_CODEC_EXPERIMENTAL},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_ART
     {"art", qwimage_art_probe, qwimage_art_decode_page,
      QWIMAGE_CODEC_REGISTERED},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_WEBP
     {"webp", qwimage_webp_probe, qwimage_webp_decode_page,
      QWIMAGE_CODEC_REGISTERED},
+#endif
+#if QWIMAGE_ENABLE_FORMAT_JPG
     {"jpg", qwimage_jpeg_probe, qwimage_jpeg_decode_page,
-     QWIMAGE_CODEC_REGISTERED}};
+     QWIMAGE_CODEC_REGISTERED},
+#endif
+    {NULL, NULL, NULL, 0u}
+};
 
 /* ------------------------------------------------------------ accessors -- */
+
+/*
+ * Runtime-filtered views of the raw registry tables.  The raw tables keep the
+ * historical full capability data; only rows whose format is compiled in are
+ * visible to consumers.  Initialisation is done once under an atomic spinlock
+ * so the provider descriptor and direct accessors agree even under threads.
+ */
+#define QW_RAW_COUNT(array) (sizeof(array) / sizeof((array)[0]))
+
+static const char *qw_visible_formats[QW_RAW_COUNT(qw_image_registry_formats)];
+static size_t qw_visible_format_count = 0u;
+static QwExtension qw_visible_extensions[QW_RAW_COUNT(qw_image_registry_extensions)];
+static size_t qw_visible_extension_count = 0u;
+static QwMagic qw_visible_magic[QW_RAW_COUNT(qw_image_registry_magic)];
+static size_t qw_visible_magic_count = 0u;
+static const char *qw_visible_targets[QW_RAW_COUNT(qw_image_registry_targets)];
+static size_t qw_visible_target_count = 0u;
+static atomic_int qw_visible_lock = 0;
+static atomic_int qw_visible_ready = 0;
+
+static void qwimage_build_visible_tables(void)
+{
+    size_t i;
+    if (atomic_load(&qw_visible_ready) != 0) {
+        return;
+    }
+    while (atomic_exchange(&qw_visible_lock, 1) != 0) {
+        /* Another thread is building; spin briefly. */
+    }
+    if (atomic_load(&qw_visible_ready) == 0) {
+        qw_visible_format_count = 0u;
+        for (i = 0u; i < QW_RAW_COUNT(qw_image_registry_formats); ++i) {
+            if (qwimage_build_format_enabled(qw_image_registry_formats[i])) {
+                qw_visible_formats[qw_visible_format_count++] =
+                    qw_image_registry_formats[i];
+            }
+        }
+        qw_visible_extension_count = 0u;
+        for (i = 0u; i < QW_RAW_COUNT(qw_image_registry_extensions); ++i) {
+            if (qw_image_registry_extensions[i].format != NULL &&
+                qwimage_build_format_enabled(
+                    qw_image_registry_extensions[i].format)) {
+                qw_visible_extensions[qw_visible_extension_count++] =
+                    qw_image_registry_extensions[i];
+            }
+        }
+        qw_visible_magic_count = 0u;
+        for (i = 0u; i < QW_RAW_COUNT(qw_image_registry_magic); ++i) {
+            if (qw_image_registry_magic[i].format != NULL &&
+                qwimage_build_format_enabled(
+                    qw_image_registry_magic[i].format)) {
+                qw_visible_magic[qw_visible_magic_count++] =
+                    qw_image_registry_magic[i];
+            }
+        }
+        qw_visible_target_count = 0u;
+        for (i = 0u; i < QW_RAW_COUNT(qw_image_registry_targets); ++i) {
+            if (qwimage_build_format_enabled(qw_image_registry_targets[i])) {
+                qw_visible_targets[qw_visible_target_count++] =
+                    qw_image_registry_targets[i];
+            }
+        }
+        atomic_store(&qw_visible_ready, 1);
+    }
+    atomic_store(&qw_visible_lock, 0);
+}
 
 const QwImageReadCodec *qwimage_read_codecs(size_t *out_count)
 {
     if (out_count != NULL) {
-        *out_count = sizeof(qw_image_read_codecs) /
-                     sizeof(qw_image_read_codecs[0]);
+        *out_count = QW_RAW_COUNT(qw_image_read_codecs) - 1u;
     }
     return qw_image_read_codecs;
 }
 
 const char *const *qwimage_registry_formats(size_t *out_count)
 {
+    qwimage_build_visible_tables();
     if (out_count != NULL) {
-        *out_count = sizeof(qw_image_registry_formats) /
-                     sizeof(qw_image_registry_formats[0]);
+        *out_count = qw_visible_format_count;
     }
-    return qw_image_registry_formats;
+    return (const char *const *)qw_visible_formats;
 }
 
 const QwExtension *qwimage_registry_extensions(size_t *out_count)
 {
+    qwimage_build_visible_tables();
     if (out_count != NULL) {
-        *out_count = sizeof(qw_image_registry_extensions) /
-                     sizeof(qw_image_registry_extensions[0]);
+        *out_count = qw_visible_extension_count;
     }
-    return qw_image_registry_extensions;
+    return qw_visible_extensions;
 }
 
 const QwMagic *qwimage_registry_magic(size_t *out_count)
 {
+    qwimage_build_visible_tables();
     if (out_count != NULL) {
-        *out_count = sizeof(qw_image_registry_magic) /
-                     sizeof(qw_image_registry_magic[0]);
+        *out_count = qw_visible_magic_count;
     }
-    return qw_image_registry_magic;
+    return qw_visible_magic;
 }
 
 const char *const *qwimage_registry_targets(size_t *out_count)
 {
+    qwimage_build_visible_tables();
     if (out_count != NULL) {
-        *out_count = sizeof(qw_image_registry_targets) /
-                     sizeof(qw_image_registry_targets[0]);
+        *out_count = qw_visible_target_count;
     }
-    return qw_image_registry_targets;
+    return (const char *const *)qw_visible_targets;
 }
 
 size_t qwimage_registry_format_count(void)
 {
-    return sizeof(qw_image_registry_formats) /
-           sizeof(qw_image_registry_formats[0]);
+    size_t count = 0u;
+    (void)qwimage_registry_formats(&count);
+    return count;
 }
 
 const char *qwimage_registry_mime(const char *format)
@@ -587,9 +778,10 @@ const char *qwimage_registry_mime(const char *format)
     if (format == NULL) {
         return "application/octet-stream";
     }
-    for (i = 0u; i < sizeof(qw_image_mime_table) /
-                       sizeof(qw_image_mime_table[0]);
-         ++i) {
+    if (!qwimage_build_format_enabled(format)) {
+        return "application/octet-stream";
+    }
+    for (i = 0u; i < QW_RAW_COUNT(qw_image_mime_table); ++i) {
         if (strcmp(qw_image_mime_table[i].id, format) == 0) {
             return qw_image_mime_table[i].mime;
         }
@@ -599,29 +791,16 @@ const char *qwimage_registry_mime(const char *format)
 
 int qwimage_registry_format_is_readable(const char *format)
 {
-    size_t i;
-    if (format == NULL) {
-        return 0;
-    }
-    for (i = 0u; i < sizeof(qw_image_registry_formats) /
-                       sizeof(qw_image_registry_formats[0]);
-         ++i) {
-        if (strcmp(qw_image_registry_formats[i], format) == 0) {
-            return 1;
-        }
-    }
-    return 0;
+    return format != NULL && qwimage_build_format_enabled(format);
 }
 
 int qwimage_registry_target_is_supported(const char *target)
 {
     size_t i;
-    if (target == NULL) {
+    if (target == NULL || !qwimage_build_format_enabled(target)) {
         return 0;
     }
-    for (i = 0u; i < sizeof(qw_image_registry_targets) /
-                       sizeof(qw_image_registry_targets[0]);
-         ++i) {
+    for (i = 0u; i < QW_RAW_COUNT(qw_image_registry_targets); ++i) {
         if (strcmp(qw_image_registry_targets[i], target) == 0) {
             return 1;
         }
@@ -632,12 +811,25 @@ int qwimage_registry_target_is_supported(const char *target)
 int qwimage_registry_encode_format(const char *target)
 {
     size_t i;
+    const char *base = target;
     if (target == NULL) {
         return 0;
     }
-    for (i = 0u; i < sizeof(qw_image_target_formats) /
-                       sizeof(qw_image_target_formats[0]);
-         ++i) {
+    if (strcmp(target, "tif") == 0) {
+        base = "tiff";
+    } else if (strcmp(target, "jpeg") == 0) {
+        base = "jpg";
+    } else if (strcmp(target, "pnm") == 0) {
+        base = "ppm";
+    } else if (strcmp(target, "farbfeld") == 0) {
+        base = "ff";
+    } else if (strcmp(target, "sun") == 0) {
+        base = "ras";
+    }
+    if (!qwimage_registry_target_is_supported(base)) {
+        return 0;
+    }
+    for (i = 0u; i < QW_RAW_COUNT(qw_image_target_formats); ++i) {
         if (strcmp(qw_image_target_formats[i].target, target) == 0) {
             return qw_image_target_formats[i].format;
         }
@@ -678,10 +870,11 @@ int qwimage_registry_extension_is_supported(const char *name)
     if (extension == NULL || extension[1] == '\0') {
         return 0;
     }
-    for (i = 0u; i < sizeof(qw_image_registry_extensions) /
-                       sizeof(qw_image_registry_extensions[0]);
-         ++i) {
+    for (i = 0u; i < QW_RAW_COUNT(qw_image_registry_extensions); ++i) {
         if (qw_image_registry_extensions[i].extension != NULL &&
+            qw_image_registry_extensions[i].format != NULL &&
+            qwimage_build_format_enabled(
+                qw_image_registry_extensions[i].format) &&
             qwimage_extension_equal(extension,
                                     qw_image_registry_extensions[i].extension)) {
             return 1;
