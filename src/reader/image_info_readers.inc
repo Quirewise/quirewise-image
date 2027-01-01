@@ -157,205 +157,52 @@ static QwStatus info_bmp_reader(QwImagePixelsReader *reader,
 #endif /* QWIMAGE_ENABLE_FORMAT_BMP */
 
 #if QWIMAGE_ENABLE_FORMAT_GIF
-/* Positional GIF scan: logical screen + block stream.  Image descriptors and
- * extension blocks are read; LZW image data and sub-block payloads are
- * skipped by offset (only the tiny GCE/NETSCAPE metadata is inspected). */
-static QwStatus info_gif_skip_subblocks(QwImagePixelsReader *reader,
-                                        uint64_t *pos)
+/* Forward positional metadata walks to quirewise-gif. The bridge preserves
+ * Image's reader I/O/counter contract; all GIF header/block/GCE/NETSCAPE
+ * parsing and sub-block skipping now live in the package. */
+static QwStatus info_gif_reader_at(void *context, uint64_t offset, uint8_t *dst,
+                                   size_t len, size_t *got)
 {
-    for (;;) {
-        uint8_t size = 0u;
-        int eof = 0;
-        QwStatus st;
-        if (*pos >= reader->size) return QW_STATUS_ERR_FORMAT;
-        st = info_reader_at(reader, *pos, &size, 1u, &eof);
-        if (st != QW_STATUS_OK) return st;
-        if (eof) return QW_STATUS_ERR_FORMAT;
-        (*pos)++;
-        if (size == 0u) return QW_STATUS_OK;
-        if ((uint64_t)size > reader->size - *pos) return QW_STATUS_ERR_FORMAT;
-        *pos += size;
+    QwImagePixelsReader *reader = (QwImagePixelsReader *)context;
+    size_t supplied = 0u;
+    QwStatus st;
+
+    if (reader == NULL || dst == NULL || got == NULL ||
+        offset > reader->size || (uint64_t)len > reader->size - offset) {
+        return QW_STATUS_ERR_FORMAT;
     }
+    st = reader->read_at(reader->context, offset, dst, len, &supplied);
+    if (st != QW_STATUS_OK) return st;
+    if (supplied > len) return QW_STATUS_ERR_IO;
+    *got = supplied;
+    return QW_STATUS_OK;
 }
 
 static QwStatus info_gif_reader(QwImagePixelsReader *reader,
                                 QwImagePixelsInfo *info)
 {
-    uint8_t head[13];
-    uint32_t width, height;
-    size_t frames = 0u;
-    uint32_t loop_count = 0u;
-    int has_loop = 0, has_transparency = 0;
-    uint64_t pos, end;
-    int eof = 0;
+    QwGifReader gif_reader;
+    QwGifMeta meta;
     QwStatus st;
-    uint8_t packed, byte;
 
     strcpy(info->format, "gif");
-    st = info_reader_at(reader, 0u, head, sizeof(head), &eof);
-    if (st != QW_STATUS_OK) return st;
-    if (eof || reader->size < 13u ||
-        !(memcmp(head, "GIF87a", 6u) == 0 || memcmp(head, "GIF89a", 6u) == 0)) {
-        info->detect = QWIMAGE_DETECT_CORRUPT;
-        return QW_STATUS_OK;
-    }
-    width = info_le16(head + 6u);
-    height = info_le16(head + 8u);
-    packed = head[10];
-    if (width == 0u || height == 0u) {
-        info->detect = QWIMAGE_DETECT_CORRUPT;
-        return QW_STATUS_OK;
-    }
-    pos = 13u;
-    if ((packed & 0x80u) != 0u) {
-        uint64_t table = 3u * ((uint64_t)1u << ((packed & 0x07u) + 1u));
-        if (table > reader->size - pos) {
+    memset(&gif_reader, 0, sizeof(gif_reader));
+    gif_reader.struct_size = sizeof(gif_reader);
+    gif_reader.context = reader;
+    gif_reader.size = reader->size;
+    gif_reader.read_at = info_gif_reader_at;
+    memset(&meta, 0, sizeof(meta));
+    st = qwgif_info_from(&gif_reader, &meta);
+    reader->bytes_requested += gif_reader.bytes_requested;
+    reader->bytes_read += gif_reader.bytes_read;
+    if (st != QW_STATUS_OK) {
+        if (st == QW_STATUS_ERR_INVALID_ARGUMENT) {
             info->detect = QWIMAGE_DETECT_CORRUPT;
             return QW_STATUS_OK;
         }
-        pos += table;
+        return st;
     }
-    end = reader->size;
-    while (pos < end) {
-        st = info_reader_at(reader, pos, &byte, 1u, &eof);
-        if (st != QW_STATUS_OK) return st;
-        if (eof) break;
-        pos++;
-        if (byte == 0x3bu) { /* trailer */
-            break;
-        }
-        if (byte == 0x21u) { /* extension */
-            uint8_t label = 0u;
-            if (pos >= end) { info->detect = QWIMAGE_DETECT_CORRUPT; return QW_STATUS_OK; }
-            st = info_reader_at(reader, pos, &label, 1u, &eof);
-            if (st != QW_STATUS_OK) return st;
-            pos++;
-            if (label == 0xf9u) { /* graphic control: subblock of 4 */
-                uint8_t gce[4];
-                uint8_t sz = 0u;
-                st = info_reader_at(reader, pos, &sz, 1u, &eof);
-                if (st != QW_STATUS_OK) return st;
-                pos++;
-                if (sz == 4u) {
-                    st = info_reader_at(reader, pos, gce, 4u, &eof);
-                    if (st != QW_STATUS_OK) return st;
-                    if (eof) { info->detect = QWIMAGE_DETECT_CORRUPT; return QW_STATUS_OK; }
-                    if ((gce[0] & 0x01u) != 0u) has_transparency = 1;
-                    pos += 4u;
-                } else if (sz != 0u) {
-                    if ((uint64_t)sz > end - pos) { info->detect = QWIMAGE_DETECT_CORRUPT; return QW_STATUS_OK; }
-                    pos += sz;
-                }
-                st = info_gif_skip_subblocks(reader, &pos);
-                if (st != QW_STATUS_OK) {
-                    if (st == QW_STATUS_ERR_FORMAT) info->detect = QWIMAGE_DETECT_CORRUPT;
-                    return st == QW_STATUS_ERR_FORMAT ? QW_STATUS_OK : st;
-                }
-            } else if (label == 0xffu) { /* application extension */
-                uint8_t id[16];
-                uint8_t idlen = 0u, sz = 0u;
-                size_t got;
-                st = info_reader_at(reader, pos, &idlen, 1u, &eof);
-                if (st != QW_STATUS_OK) return st;
-                pos++;
-                got = idlen > sizeof(id) ? sizeof(id) : idlen;
-                if (got != 0u) {
-                    st = info_reader_at(reader, pos, id, got, &eof);
-                    if (st != QW_STATUS_OK) return st;
-                    if (eof) { info->detect = QWIMAGE_DETECT_CORRUPT; return QW_STATUS_OK; }
-                }
-                if ((uint64_t)idlen > end - pos) { info->detect = QWIMAGE_DETECT_CORRUPT; return QW_STATUS_OK; }
-                pos += idlen;
-                if (idlen == 11u && memcmp(id, "NETSCAPE2.0", 11u) == 0) {
-                    st = info_reader_at(reader, pos, &sz, 1u, &eof);
-                    if (st != QW_STATUS_OK) return st;
-                    pos++;
-                    if (sz >= 3u && (uint64_t)sz <= end - pos) {
-                        uint8_t sub[3];
-                        st = info_reader_at(reader, pos, sub, 3u, &eof);
-                        if (st != QW_STATUS_OK) return st;
-                        if (eof) { info->detect = QWIMAGE_DETECT_CORRUPT; return QW_STATUS_OK; }
-                        loop_count = info_le16(sub + 1u);
-                        has_loop = 1;
-                    }
-                    if (sz != 0u) {
-                        if ((uint64_t)sz > end - pos) { info->detect = QWIMAGE_DETECT_CORRUPT; return QW_STATUS_OK; }
-                        pos += sz;
-                    }
-                } else if (idlen != 0u) {
-                    /* no NETSCAPE block: nothing more to parse */
-                }
-                st = info_gif_skip_subblocks(reader, &pos);
-                if (st != QW_STATUS_OK) {
-                    if (st == QW_STATUS_ERR_FORMAT) info->detect = QWIMAGE_DETECT_CORRUPT;
-                    return st == QW_STATUS_ERR_FORMAT ? QW_STATUS_OK : st;
-                }
-            } else {
-                st = info_gif_skip_subblocks(reader, &pos);
-                if (st != QW_STATUS_OK) {
-                    if (st == QW_STATUS_ERR_FORMAT) info->detect = QWIMAGE_DETECT_CORRUPT;
-                    return st == QW_STATUS_ERR_FORMAT ? QW_STATUS_OK : st;
-                }
-            }
-        } else if (byte == 0x2cu) { /* image descriptor */
-            uint8_t desc[9];
-            uint8_t lzw = 0u;
-            if (pos + 9u > end) { info->detect = QWIMAGE_DETECT_CORRUPT; return QW_STATUS_OK; }
-            st = info_reader_at(reader, pos, desc, 9u, &eof);
-            if (st != QW_STATUS_OK) return st;
-            if (eof) { info->detect = QWIMAGE_DETECT_CORRUPT; return QW_STATUS_OK; }
-            pos += 9u;
-            frames++;
-            if ((desc[8] & 0x80u) != 0u) {
-                uint64_t table = 3u * ((uint64_t)1u << ((desc[8] & 0x07u) + 1u));
-                if (table > end - pos) { info->detect = QWIMAGE_DETECT_CORRUPT; return QW_STATUS_OK; }
-                pos += table;
-            }
-            if (pos >= end) { info->detect = QWIMAGE_DETECT_CORRUPT; return QW_STATUS_OK; }
-            st = info_reader_at(reader, pos, &lzw, 1u, &eof);
-            if (st != QW_STATUS_OK) return st;
-            pos++;
-            (void)lzw;
-            st = info_gif_skip_subblocks(reader, &pos);
-            if (st != QW_STATUS_OK) {
-                if (st == QW_STATUS_ERR_FORMAT) info->detect = QWIMAGE_DETECT_CORRUPT;
-                return st == QW_STATUS_ERR_FORMAT ? QW_STATUS_OK : st;
-            }
-        } else {
-            info->detect = QWIMAGE_DETECT_CORRUPT;
-            return QW_STATUS_OK;
-        }
-    }
-    if (frames == 0u) {
-        info->detect = QWIMAGE_DETECT_CORRUPT;
-        return QW_STATUS_OK;
-    }
-    info->detect = QWIMAGE_DETECT_SUPPORTED;
-    info->width = width;
-    info->height = height;
-    info->display_width = width;
-    info->display_height = height;
-    info->bit_depth = 8u;
-    info->channels = 1u;
-    info->alpha = has_transparency ? (uint8_t)QWIMAGE_ALPHA_STRAIGHT
-                                   : (uint8_t)QWIMAGE_ALPHA_NONE;
-    info->alpha_preserved = 1u;
-    info->out_format = has_transparency ? (uint8_t)QWIMAGE_PIXEL_RGBA32
-                                        : (uint8_t)QWIMAGE_PIXEL_RGB24;
-    info->frame_count = frames;
-    info->has_loop = (uint8_t)(has_loop ? 1 : 0);
-    info->loop_count = loop_count;
-    if (frames > 1u) {
-        info->sequence_kind = (uint8_t)QWIMAGE_SEQUENCE_ANIMATION;
-        info->animation_frame_count = frames;
-        info->default_role = (uint8_t)QWIMAGE_DEFAULT_ANIMATION_FRAME;
-        info->operations = QWIMAGE_PIXELS_OP_DECODE | QWIMAGE_PIXELS_OP_FRAME |
-                           QWIMAGE_PIXELS_OP_TIMING;
-    } else {
-        info->sequence_kind = (uint8_t)QWIMAGE_SEQUENCE_SINGLE;
-        info->default_role = (uint8_t)QWIMAGE_DEFAULT_ONLY;
-        info->operations = QWIMAGE_PIXELS_OP_DECODE;
-    }
+    info_fill_gif(&meta, info);
     return QW_STATUS_OK;
 }
 #endif /* QWIMAGE_ENABLE_FORMAT_GIF */

@@ -32,6 +32,9 @@
 #if QWIMAGE_ENABLE_FORMAT_BMP
 #include "quirewise/bmp/stream.h"
 #endif
+#if QWIMAGE_ENABLE_FORMAT_GIF
+#include "quirewise/gif/gif_meta.h"
+#endif
 
 #include <stdlib.h>
 #include <string.h>
@@ -390,67 +393,42 @@ static void info_jpeg(const uint8_t *d, size_t n, QwImagePixelsInfo *info)
 /* ---------------------------------------------------------------- GIF ----- */
 
 #if QWIMAGE_ENABLE_FORMAT_GIF
-static void info_gif(const uint8_t *d, size_t n, QwImagePixelsInfo *info)
+static void info_fill_gif(const QwGifMeta *meta, QwImagePixelsInfo *info)
 {
-    uint32_t width, height, loop_count = 0u;
-    size_t frames = 0u;
-    int has_loop = 0, has_transparency = 0;
-    int rc;
-
-    if (n >= 4u && memcmp(d, "GIF8", 4u) == 0) strcpy(info->format, "gif");
-    if (n < 13u ||
-        !(memcmp(d, "GIF87a", 6u) == 0 || memcmp(d, "GIF89a", 6u) == 0)) {
-        info->detect = QWIMAGE_DETECT_CORRUPT;
-        return;
-    }
-    width = info_le16(d + 6u);
-    height = info_le16(d + 8u);
-    if (width == 0u || height == 0u) {
-        info->detect = QWIMAGE_DETECT_CORRUPT;
-        return;
-    }
     strcpy(info->format, "gif");
-    if ((d[10] & 0x80u) != 0u) {
-        size_t entries = (size_t)1u << ((d[10] & 0x07u) + 1u);
-        if (13u + entries * 3u > n) {
-            info->detect = QWIMAGE_DETECT_CORRUPT;
-            return;
-        }
-    }
-    rc = qwimage_gif_info(d, n, &frames, &loop_count, &has_loop,
-                          &has_transparency);
-    if (rc == QW_STATUS_ERR_FORMAT) {
+    if (meta->state == QW_GIF_META_CORRUPT || meta->state == QW_GIF_META_NONE) {
         info->detect = QWIMAGE_DETECT_CORRUPT;
         return;
     }
-    if (rc != QW_STATUS_OK) {
+    if (meta->state == QW_GIF_META_UNSUPPORTED) {
         info->detect = QWIMAGE_DETECT_KNOWN_UNSUPPORTED;
-        info->width = width;
-        info->height = height;
-        info->display_width = width;
-        info->display_height = height;
+        info->width = meta->width;
+        info->height = meta->height;
+        info->display_width = meta->width;
+        info->display_height = meta->height;
         return;
     }
     info->detect = QWIMAGE_DETECT_SUPPORTED;
-    info->width = width;
-    info->height = height;
-    info->display_width = width;
-    info->display_height = height;
+    info->width = meta->width;
+    info->height = meta->height;
+    info->display_width = meta->width;
+    info->display_height = meta->height;
     info->bit_depth = 8u;
     info->channels = 1u;
-    info->alpha = has_transparency ? (uint8_t)QWIMAGE_ALPHA_STRAIGHT
-                                   : (uint8_t)QWIMAGE_ALPHA_NONE;
+    info->alpha = meta->has_transparency ? (uint8_t)QWIMAGE_ALPHA_STRAIGHT
+                                         : (uint8_t)QWIMAGE_ALPHA_NONE;
     /* GIF transparency is preserved as straight alpha: the decoder returns
      * RGBA32 when any composited pixel is non-opaque (RGB24 otherwise). */
     info->alpha_preserved = 1u;
-    info->out_format = has_transparency ? (uint8_t)QWIMAGE_PIXEL_RGBA32
-                                        : (uint8_t)QWIMAGE_PIXEL_RGB24;
-    info->frame_count = frames;
-    info->has_loop = (uint8_t)(has_loop ? 1 : 0);
-    info->loop_count = loop_count;
-    if (frames > 1u) {
+    info->out_format = meta->has_transparency
+                           ? (uint8_t)QWIMAGE_PIXEL_RGBA32
+                           : (uint8_t)QWIMAGE_PIXEL_RGB24;
+    info->frame_count = meta->frame_count;
+    info->has_loop = (uint8_t)(meta->has_loop ? 1 : 0);
+    info->loop_count = meta->loop_count;
+    if (meta->frame_count > 1u) {
         info->sequence_kind = (uint8_t)QWIMAGE_SEQUENCE_ANIMATION;
-        info->animation_frame_count = frames;
+        info->animation_frame_count = meta->frame_count;
         info->default_role = (uint8_t)QWIMAGE_DEFAULT_ANIMATION_FRAME;
         info->operations = QWIMAGE_PIXELS_OP_DECODE | QWIMAGE_PIXELS_OP_FRAME |
                            QWIMAGE_PIXELS_OP_TIMING;
@@ -459,6 +437,22 @@ static void info_gif(const uint8_t *d, size_t n, QwImagePixelsInfo *info)
         info->default_role = (uint8_t)QWIMAGE_DEFAULT_ONLY;
         info->operations = QWIMAGE_PIXELS_OP_DECODE;
     }
+}
+
+static void info_gif(const uint8_t *d, size_t n, QwImagePixelsInfo *info)
+{
+    QwGifMeta meta;
+
+    if (n == 0u || d == NULL) {
+        info->detect = QWIMAGE_DETECT_CORRUPT;
+        return;
+    }
+    memset(&meta, 0, sizeof(meta));
+    if (qwgif_describe(d, n, &meta) != QW_STATUS_OK) {
+        info->detect = QWIMAGE_DETECT_CORRUPT;
+        return;
+    }
+    info_fill_gif(&meta, info);
 }
 #endif /* QWIMAGE_ENABLE_FORMAT_GIF */
 

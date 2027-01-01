@@ -86,7 +86,6 @@ static inline int qwimage__stub_zero(void) { return 0; }
 #define qwimage_gif_timing(...) qwimage__stub_op()
 #define qwimage_gif_info(...) qwimage__stub_op()
 #define qwimage_gif_frame_rect(...) qwimage__stub_op()
-#define qwimage_gif_encode_page(...) qwimage__stub_op()
 #endif
 #if !QWIMAGE_ENABLE_FORMAT_APNG
 #define qwimage_apng_probe(...) qwimage__stub_probe()

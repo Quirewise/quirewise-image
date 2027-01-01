@@ -76,6 +76,9 @@ endif()
 if(QW_IMAGE_PACKAGE_TGA)
     list(APPEND QW_IMAGE_ADAPTER_SOURCES src/adapters/tga_adapter.c)
 endif()
+if(QW_IMAGE_PACKAGE_GIF)
+    list(APPEND QW_IMAGE_ADAPTER_SOURCES src/adapters/gif_adapter.c)
+endif()
 if(QW_IMAGE_HAVE_PNG OR QW_IMAGE_HAVE_APNG OR QW_IMAGE_HAVE_MNG
    OR QW_IMAGE_HAVE_ICO OR QW_IMAGE_HAVE_CUR)
     list(APPEND QW_IMAGE_ADAPTER_SOURCES src/adapters/png_adapter.c)
@@ -132,11 +135,6 @@ if(QW_IMAGE_HAVE_EXR)
         src/formats/exr/exr_codec.c
         src/formats/exr/exr_dwa.c
         src/formats/exr/exr_piz.c)
-endif()
-if(QW_IMAGE_HAVE_GIF)
-    list(APPEND QW_IMAGE_FORMAT_SOURCES
-        src/formats/gif/gif_codec.c
-        src/formats/gif/gif_encode.c)
 endif()
 if(QW_IMAGE_HAVE_PSD OR QW_IMAGE_HAVE_PSB)
     list(APPEND QW_IMAGE_FORMAT_SOURCES src/formats/psd/psb_codec.c)

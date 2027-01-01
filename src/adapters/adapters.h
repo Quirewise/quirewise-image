@@ -73,6 +73,27 @@ int qwimage_tga_decode_page(const void *data, size_t size,
 int qwimage_tga_encode(const QwImagePixels *image, uint8_t **out_data,
                        size_t *out_size);
 
+/* --- GIF: standalone quirewise-gif package ------------------------------- */
+int qwimage_gif_probe(const void *data, size_t size);
+int qwimage_gif_decode_page(const void *data, size_t size,
+                            QwPageImage *out_page);
+int qwimage_gif_decode_frame(const void *data, size_t size,
+                             size_t frame_index, QwPageImage *out_page);
+int qwimage_gif_frame_count(const uint8_t *data, size_t size,
+                            size_t *out_count);
+int qwimage_gif_timing(const uint8_t *data, size_t size, size_t frame_index,
+                       uint32_t *out_delay_ms, uint32_t *out_loop_count,
+                       int *out_has_loop);
+int qwimage_gif_info(const uint8_t *data, size_t size,
+                     size_t *out_frame_count, uint32_t *out_loop_count,
+                     int *out_has_loop, int *out_has_transparency);
+int qwimage_gif_frame_rect(const uint8_t *data, size_t size,
+                           size_t frame_index, uint32_t *out_left,
+                           uint32_t *out_top, uint32_t *out_width,
+                           uint32_t *out_height);
+int qwimage_gif_encode(const QwImagePixels *image, uint8_t **out_data,
+                       size_t *out_size);
+
 /* --- JPEG: standalone quirewise-jpeg package ----------------------------- */
 /* Boolean signature probe with dimension validation; 1 when decodable. */
 int qwimage_jpeg_probe(const void *data, size_t size);

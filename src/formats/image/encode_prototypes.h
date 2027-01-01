@@ -13,8 +13,6 @@ int qwimage_avs_encode(const QwImagePixels *image, uint8_t **out_data,
                        size_t *out_size);
 int qwimage_miff_encode(const QwImagePixels *image, uint8_t **out_data,
                         size_t *out_size);
-int qwimage_gif_encode(const QwImagePixels *image, uint8_t **out_data,
-                       size_t *out_size);
 int qwimage_hdr_encode(const QwImagePixels *image, uint8_t **out_data,
                        size_t *out_size);
 int qwimage_sgi_encode(const QwImagePixels *image, uint8_t **out_data,

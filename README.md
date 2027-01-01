@@ -45,10 +45,11 @@ GIF, HDR, SGI, PCX, PAM, MTV, AVS, DDS, farbfeld, AAI, Sun RAS, MIFF, AVIF,
 HEIC).
 
 All codecs are first-party implementations with no bundled third-party
-decoder. PNG, JPEG, JPEG 2000, TIFF, WebP, JPEG XL and HEIF (AVIF/HEIC) are
-consumed from their standalone Quirewise packages through public headers (see
-the package sections below); the remaining formats are still implemented
-in-tree:
+decoder. PNG, JPEG, JPEG 2000, TIFF, WebP, JPEG XL, HEIF (AVIF/HEIC), BMP/DIB,
+ICO/CUR, PNM, QOI, TGA and GIF are consumed from their standalone Quirewise
+packages through public headers (see the package sections below); ICNS moved to
+`quirewise-icns` and remains unwired/direct-only. Remaining package and format
+notes:
 
 - **AVIF** (AV1 intra, 8-bit): decode 8-bit 4:2:0/4:4:4 still images through
   `quirewise-heif` -> `quirewise-av1`; `irot`/`imir`/integral `clap` transforms
@@ -95,12 +96,12 @@ The implementation is split into explicit boundaries: `src/provider` (Core
 provider bridge), `src/registry` (single source of truth for readable
 formats, filename extensions, content signatures, write targets, MIME types
 and the ordered read-codec table), `src/reader`, `src/writer`, `src/sequence`,
-`src/adapters` (standalone PNG/JPEG/JP2/TIFF/WebP/JXL package bridges),
+`src/adapters` (standalone PNG/JPEG/JP2/TIFF/WebP/JXL/BMP/ICO/PNM/QOI/TGA/GIF package bridges),
 `src/processing` (private Gray8 scan-correction helpers, not
-installed), `src/formats/<family>/` (in-tree codecs grouped by format family:
-`gif`, `apng`, `dcx`, `dicom`, `psd`, `exr`, `tga`, `qoi`, `pnm`, `misc`) and
-`src/formats/image` (codecs still pending standalone-package migration, plus
-the unregistered assets and shared encoder prototypes). Sources are listed
+installed), `src/formats/<family>/` (remaining in-tree codecs grouped by
+format family: `apng`, `dcx`, `dicom`, `psd`, `exr`, `misc`) and
+`src/formats/image` (unregistered assets and shared encoder prototypes).
+Sources are listed
 explicitly in `cmake/sources.cmake`; no source
 globbing is used. See [docs/source-layout.md](docs/source-layout.md) for the
 full mapping, build steps and pending codec migrations,
