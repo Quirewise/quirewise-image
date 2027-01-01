@@ -475,10 +475,10 @@ static QwStatus imgs_bmp_plan(const QwBmpStreamInfo *h,
         return QW_STATUS_OK;
     }
     row_range = (uint64_t)(max_x - min_x + 1u) * bpp;
-    if (row_range > UINT64_MAX - IMGS_BMP_OVERHEAD - 4u * (uint64_t)(max_x - min_x + 1u)) {
+    if (row_range > UINT64_MAX - IMGS_BMP_OVERHEAD) {
         return QW_STATUS_ERR_RESOURCE_LIMIT;
     }
-    working = row_range + 4u * (uint64_t)(max_x - min_x + 1u) + IMGS_BMP_OVERHEAD;
+    working = row_range + IMGS_BMP_OVERHEAD;
     plan->supported = 1u;
     plan->path = QWIMAGE_REGION_PATH_NATIVE_REGION;
     plan->output_bytes = out_bytes;

@@ -103,7 +103,7 @@ static QwStatus imgs_bmp_decode(QwImagePixelsStreamSession *session,
     uint32_t bpp = h->bytes_per_pixel;
     size_t out_bytes = (size_t)plan->output_bytes;
     size_t row_cap;
-    uint8_t *out = NULL, *row = NULL, *rgba = NULL;
+    uint8_t *out = NULL, *row = NULL;
     uint32_t oy;
     uint32_t last_sy = UINT32_MAX;
     uint32_t last_min_x = 0u;
@@ -155,11 +155,9 @@ static QwStatus imgs_bmp_decode(QwImagePixelsStreamSession *session,
     }
     out = (uint8_t *)calloc(out_bytes != 0u ? out_bytes : 1u, 1u);
     row = (uint8_t *)malloc(row_cap != 0u ? row_cap : 1u);
-    rgba = (uint8_t *)malloc((size_t)(max_x - min_x + 1u) * 4u);
-    if (out == NULL || row == NULL || rgba == NULL) {
+    if (out == NULL || row == NULL) {
         free(out);
         free(row);
-        free(rgba);
         return QW_STATUS_ERR_OUT_OF_MEMORY;
     }
     for (oy = 0u; oy < out_h; ++oy) {
@@ -190,12 +188,6 @@ static QwStatus imgs_bmp_decode(QwImagePixelsStreamSession *session,
             if (st != QW_STATUS_OK) {
                 break;
             }
-            st = qwbmp_stream_row_rgba(h, row, row_cap, min_x,
-                                       max_x - min_x + 1u, rgba,
-                                       (size_t)(max_x - min_x + 1u) * 4u);
-            if (st != QW_STATUS_OK) {
-                break;
-            }
             last_sy = sy;
             last_min_x = min_x;
             rows_read++;
@@ -217,22 +209,20 @@ static QwStatus imgs_bmp_decode(QwImagePixelsStreamSession *session,
             } else {
                 sx = imgs_window_index(ox, request->width, out_w, request->x);
             }
-            src = rgba + (size_t)(sx - min_x) * 4u;
+            src = row + (size_t)(sx - min_x) * bpp;
             dst = out + ((size_t)oy * out_w + ox) * 4u;
-            dst[0] = src[0];
-            dst[1] = src[1];
-            dst[2] = src[2];
-            dst[3] = src[3];
+            st = qwbmp_stream_row_rgba(h, src, bpp, sx, 1u, dst, 4u);
+            if (st != QW_STATUS_OK) {
+                break;
+            }
         }
     }
     if (st != QW_STATUS_OK) {
         free(out);
         free(row);
-        free(rgba);
         return st;
     }
     free(row);
-    free(rgba);
     out_image->pixels = out;
     out_image->width = out_w;
     out_image->height = out_h;
