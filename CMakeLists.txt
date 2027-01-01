@@ -56,6 +56,16 @@ if(NOT TARGET Quirewise::Types)
         find_package(QuirewiseTypes CONFIG REQUIRED)
     endif()
 endif()
+# BMP/DIB decoding, icon-embedded DIB support and the historical 24-bit BMP
+# writer come from the standalone quirewise-bmp package.
+if(QW_IMAGE_PACKAGE_BMP AND NOT TARGET Quirewise::Bmp)
+    if(QUIREWISE_BMP_SOURCE_DIR)
+        add_subdirectory("${QUIREWISE_BMP_SOURCE_DIR}"
+                         "${CMAKE_CURRENT_BINARY_DIR}/quirewise-bmp")
+    else()
+        find_package(QuirewiseBmp CONFIG REQUIRED)
+    endif()
+endif()
 if(QW_IMAGE_USE_DEFLATE AND NOT TARGET Quirewise::Deflate)
     if(QUIREWISE_DEFLATE_SOURCE_DIR)
         add_subdirectory("${QUIREWISE_DEFLATE_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/quirewise-deflate")
@@ -220,6 +230,9 @@ target_include_directories(quirewise_image
 # packages; a consumer linking only Quirewise::Image still resolves the
 # public provider API through the transitively propagated import libraries.
 target_link_libraries(quirewise_image PUBLIC Quirewise::Core Quirewise::Types)
+if(QW_IMAGE_PACKAGE_BMP)
+    target_link_libraries(quirewise_image PUBLIC Quirewise::Bmp)
+endif()
 if(QW_IMAGE_USE_DEFLATE)
     target_link_libraries(quirewise_image PUBLIC Quirewise::Deflate)
 endif()
@@ -373,6 +386,9 @@ install(EXPORT QuirewiseImageTargets
 
 set(QW_IMAGE_FIND_DEPENDENCIES
     "find_dependency(QuirewiseCore CONFIG)\nfind_dependency(QuirewiseTypes CONFIG)\n")
+if(QW_IMAGE_PACKAGE_BMP)
+    string(APPEND QW_IMAGE_FIND_DEPENDENCIES "find_dependency(QuirewiseBmp CONFIG)\n")
+endif()
 if(QW_IMAGE_USE_DEFLATE)
     string(APPEND QW_IMAGE_FIND_DEPENDENCIES "find_dependency(QuirewiseDeflate CONFIG)\n")
 endif()
@@ -424,6 +440,9 @@ function(_qw_image_manifest_list out_list out_var)
 endfunction()
 
 set(_qw_manifest_packages Core Types)
+if(QW_IMAGE_PACKAGE_BMP)
+    list(APPEND _qw_manifest_packages Bmp)
+endif()
 if(QW_IMAGE_USE_DEFLATE)
     list(APPEND _qw_manifest_packages Deflate)
 endif()

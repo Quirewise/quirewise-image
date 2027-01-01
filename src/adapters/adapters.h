@@ -36,6 +36,19 @@ int qwimage_png_dimensions(const void *data, size_t size,
 int qwimage_png_decode_page(const void *data, size_t size,
                             QwPageImage *out_page);
 
+/* --- BMP/DIB: standalone quirewise-bmp package --------------------------- */
+/* BMP files and raw DIBs decode to RGB24 through the libbmp IMAGE profile
+ * (the lenient historical Image acceptance set). The encoder is the
+ * historical 24-bit BI_RGB writer. */
+int qwimage_bmp_probe(const void *data, size_t size);
+int qwimage_bmp_decode_page(const void *data, size_t size,
+                            QwPageImage *out_page);
+int qwimage_bmp_encode(const QwImagePixels *image, uint8_t **out_data,
+                       size_t *out_size);
+int qwimage_dib_probe(const void *data, size_t size);
+int qwimage_dib_decode_page(const void *data, size_t size,
+                            QwPageImage *out_page);
+
 /* --- JPEG: standalone quirewise-jpeg package ----------------------------- */
 /* Boolean signature probe with dimension validation; 1 when decodable. */
 int qwimage_jpeg_probe(const void *data, size_t size);

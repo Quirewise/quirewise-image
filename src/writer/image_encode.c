@@ -42,44 +42,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define QWIMAGE_ENCODE_MAX_PIXELS ((size_t)64u * 1024u * 1024u)
-
-#if QWIMAGE_ENABLE_FORMAT_BMP
-static void encode_write_u16le(uint8_t *out, uint32_t value)
-{
-    out[0] = (uint8_t)value;
-    out[1] = (uint8_t)(value >> 8);
-}
-
-static void encode_write_u32le(uint8_t *out, uint32_t value)
-{
-    out[0] = (uint8_t)value;
-    out[1] = (uint8_t)(value >> 8);
-    out[2] = (uint8_t)(value >> 16);
-    out[3] = (uint8_t)(value >> 24);
-}
-
-static int image_channels(const QwImagePixels *image, size_t *out_channels,
-                          size_t *out_row_bytes)
-{
-    size_t channels;
-
-    if (!image || !image->pixels || !image->width || !image->height)
-        return 0;
-    if (image->format == QWIMAGE_PIXEL_GRAY8) channels = 1u;
-    else if (image->format == QWIMAGE_PIXEL_RGB24) channels = 3u;
-    else return 0;
-    if ((size_t)image->width > SIZE_MAX / channels) return 0;
-    if (image->stride < (size_t)image->width * channels) return 0;
-    if ((size_t)image->height >
-        QWIMAGE_ENCODE_MAX_PIXELS / ((size_t)image->width * channels))
-        return 0;
-    *out_channels = channels;
-    *out_row_bytes = (size_t)image->width * channels;
-    return 1;
-}
-#endif
-
 static QwStatus image_buffer_reset(QwStatus status, uint8_t **out_data,
                                    size_t *out_size)
 {
@@ -165,76 +127,6 @@ static QwStatus image_encode_png(const QwImagePixels *image,
 }
 #endif
 
-/* ------------------------------------------------------------------------- */
-/* BMP                                                                       */
-/* ------------------------------------------------------------------------- */
-
-#if QWIMAGE_ENABLE_FORMAT_BMP
-static int image_encode_bmp(const QwImagePixels *image, uint8_t **out_data,
-                            size_t *out_size)
-{
-    size_t channels;
-    size_t row_bytes;
-    size_t output_row;
-    size_t padded_row;
-    size_t pixel_bytes;
-    size_t total;
-    size_t row;
-    size_t column;
-    uint8_t *bmp;
-    uint8_t *pixels;
-
-    if (!image_channels(image, &channels, &row_bytes))
-        return (int)QW_STATUS_ERR_INVALID_ARGUMENT;
-    output_row = (size_t)image->width * 3u;
-    padded_row = output_row + (4u - (output_row % 4u)) % 4u;
-    if (padded_row > SIZE_MAX / image->height)
-        return (int)QW_STATUS_ERR_RESOURCE_LIMIT;
-    pixel_bytes = padded_row * image->height;
-    total = 54u + pixel_bytes;
-    bmp = (uint8_t *)malloc(total);
-    if (!bmp) return (int)QW_STATUS_ERR_OUT_OF_MEMORY;
-    memset(bmp, 0, 54u);
-    bmp[0] = 'B';
-    bmp[1] = 'M';
-    encode_write_u32le(bmp + 2u, (uint32_t)total);
-    encode_write_u32le(bmp + 10u, 54u);
-    encode_write_u32le(bmp + 14u, 40u);
-    encode_write_u32le(bmp + 18u, image->width);
-    encode_write_u32le(bmp + 22u, image->height);
-    encode_write_u16le(bmp + 26u, 1u);
-    encode_write_u16le(bmp + 28u, 24u);
-    encode_write_u32le(bmp + 34u, (uint32_t)pixel_bytes);
-    encode_write_u32le(bmp + 38u, 2835u);
-    encode_write_u32le(bmp + 42u, 2835u);
-    pixels = bmp + 54u;
-    memset(pixels, 0, pixel_bytes);
-    for (row = 0u; row < image->height; ++row) {
-        const uint8_t *source =
-            image->pixels + (image->height - 1u - row) * image->stride;
-        uint8_t *target = pixels + row * padded_row;
-
-        for (column = 0u; column < image->width; ++column) {
-            if (channels == 3u) {
-                target[0] = source[2];
-                target[1] = source[1];
-                target[2] = source[0];
-                source += 3u;
-            } else {
-                target[0] = source[0];
-                target[1] = source[0];
-                target[2] = source[0];
-                source += 1u;
-            }
-            target += 3u;
-        }
-    }
-    *out_data = bmp;
-    *out_size = total;
-    return (int)QW_STATUS_OK;
-}
-#endif
-
 typedef struct QwImageEncodeEntry {
     QwImageEncodeFormat format;
     int (*encode)(const QwImagePixels *image, uint8_t **out_data,
@@ -247,7 +139,7 @@ static const QwImageEncodeEntry qw_image_encode_table[] = {
     {QWIMAGE_ENCODE_PNG, image_encode_png},
 #endif
 #if QWIMAGE_ENABLE_FORMAT_BMP
-    {QWIMAGE_ENCODE_BMP, image_encode_bmp},
+    {QWIMAGE_ENCODE_BMP, qwimage_bmp_encode},
 #endif
 #if QWIMAGE_ENABLE_FORMAT_TIFF
     {QWIMAGE_ENCODE_TIFF, qwimage_tiff_encode},

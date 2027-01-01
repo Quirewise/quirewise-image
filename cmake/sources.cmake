@@ -61,6 +61,9 @@ set(QW_IMAGE_CORE_SOURCES
     src/core/platform_unicode.c)
 
 set(QW_IMAGE_ADAPTER_SOURCES "")
+if(QW_IMAGE_PACKAGE_BMP)
+    list(APPEND QW_IMAGE_ADAPTER_SOURCES src/adapters/bmp_adapter.c)
+endif()
 if(QW_IMAGE_HAVE_PNG OR QW_IMAGE_HAVE_APNG OR QW_IMAGE_HAVE_MNG
    OR QW_IMAGE_HAVE_ICO OR QW_IMAGE_HAVE_CUR OR QW_IMAGE_CODEC_ICNS)
     list(APPEND QW_IMAGE_ADAPTER_SOURCES src/adapters/png_adapter.c)
@@ -142,7 +145,7 @@ endif()
 # individual in-tree codec files
 set(QW_IMAGE_MISC_FORMAT_FILES
     AAI:aai_codec.c ART:art_codec.c CAL:cals_codec.c CIN:cineon_codec.c
-    DDS:dds_codec.c DIB:dib_codec.c DPX:dpx_codec.c FF:farbfeld_codec.c
+    DDS:dds_codec.c DPX:dpx_codec.c FF:farbfeld_codec.c
     FITS:fits_codec.c FL32:fl32_codec.c HDR:hdr_codec.c IPL:ipl_codec.c
     JNG:jng_codec.c MAT:mat_codec.c MIFF:miff_codec.c MNG:mng_codec.c
     OTB:otb_codec.c PALM:palm_codec.c PDB:pdb_codec.c PFM:pfm_codec.c
@@ -162,9 +165,6 @@ if(QW_IMAGE_HAVE_XPM)
     list(APPEND QW_IMAGE_FORMAT_SOURCES
         src/formats/misc/xpm_codec.c
         src/formats/misc/xpm_color_names.c)
-endif()
-if(QW_IMAGE_HAVE_BMP OR QW_IMAGE_HAVE_DIB)
-    list(APPEND QW_IMAGE_FORMAT_SOURCES src/formats/misc/bmp_decoder.c)
 endif()
 if(QW_IMAGE_HAVE_PCX OR QW_IMAGE_HAVE_DCX)
     list(APPEND QW_IMAGE_FORMAT_SOURCES src/formats/misc/pcx_codec.c)
