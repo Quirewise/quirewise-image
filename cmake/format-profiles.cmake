@@ -168,6 +168,9 @@ list(APPEND QW_IMAGE_FORMAT_DEFINITIONS
 # src/internal/image_build_features.h.
 set(QW_IMAGE_PACKAGE_PNG 0)
 set(QW_IMAGE_PACKAGE_BMP 0)
+set(QW_IMAGE_PACKAGE_PNM 0)
+set(QW_IMAGE_PACKAGE_QOI 0)
+set(QW_IMAGE_PACKAGE_TGA 0)
 set(QW_IMAGE_PACKAGE_JPEG 0)
 set(QW_IMAGE_PACKAGE_JP2 0)
 set(QW_IMAGE_PACKAGE_TIFF 0)
@@ -183,6 +186,16 @@ foreach(_qw_fmt IN LISTS QW_IMAGE_ENABLED_FORMATS)
     if(_qw_fmt STREQUAL "bmp" OR _qw_fmt STREQUAL "dib"
        OR _qw_fmt STREQUAL "ico" OR _qw_fmt STREQUAL "cur")
         set(QW_IMAGE_PACKAGE_BMP 1)
+    endif()
+    if(_qw_fmt STREQUAL "pnm" OR _qw_fmt STREQUAL "ppm"
+       OR _qw_fmt STREQUAL "pam")
+        set(QW_IMAGE_PACKAGE_PNM 1)
+    endif()
+    if(_qw_fmt STREQUAL "qoi")
+        set(QW_IMAGE_PACKAGE_QOI 1)
+    endif()
+    if(_qw_fmt STREQUAL "tga")
+        set(QW_IMAGE_PACKAGE_TGA 1)
     endif()
     if(_qw_fmt STREQUAL "png" OR _qw_fmt STREQUAL "apng" OR _qw_fmt STREQUAL "mng"
        OR _qw_fmt STREQUAL "ico" OR _qw_fmt STREQUAL "cur")

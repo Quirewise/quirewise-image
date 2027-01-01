@@ -142,9 +142,6 @@ static inline int qwimage_stream_write(FILE *stream,
 
 int qwimage_qoi_probe(const void *data, size_t size);
 int qwimage_qoi_decode_page(const void *data, size_t size, QwPageImage *out_page);
-int qwimage_qoi_encode_page(const QwPageImage *page,
-                       uint8_t **out_data,
-                       size_t *out_size);
 int qwimage_wbmp_probe(const void *data, size_t size);
 int qwimage_wbmp_decode_page(const void *data, size_t size, QwPageImage *out_page);
 int qwimage_wbmp_encode_page(const QwPageImage *page,
@@ -153,8 +150,6 @@ int qwimage_wbmp_encode_page(const QwPageImage *page,
 int qwimage_pnm_probe(const void *data, size_t size);
 int qwimage_pam_probe(const void *data, size_t size);
 int qwimage_pnm_decode_page(const void *data, size_t size, QwPageImage *out_page);
-int qwimage_pnm_encode_page(const QwPageImage *page, int pam,
-                       uint8_t **out_data, size_t *out_size);
 int qwimage_xbm_probe(const void *data, size_t size);
 int qwimage_xbm_decode_page(const void *data, size_t size, QwPageImage *out_page);
 int qwimage_xbm_encode_page(const QwPageImage *page,
@@ -162,8 +157,6 @@ int qwimage_xbm_encode_page(const QwPageImage *page,
 int qwimage_pcx_probe(const void *data, size_t size);
 int qwimage_pcx_decode_page(const void *data, size_t size, QwPageImage *out_page);
 int qwimage_pcx_encode_page(const QwPageImage *page,
-                       uint8_t **out_data, size_t *out_size);
-int qwimage_tga_encode_page(const QwPageImage *page,
                        uint8_t **out_data, size_t *out_size);
 int qwimage_pfm_probe(const void *data, size_t size);
 int qwimage_pfm_decode_page(const void *data, size_t size, QwPageImage *out_page);

@@ -77,9 +77,9 @@ The multi-page/frame/layer index each format exposes through
 | `webp` | `.webp` | magic (RIFF/WEBP) | yes | Standalone `quirewise-webp` package. Static VP8 key frames (8-bit), VP8L lossless, ALPH (raw/lossless, filters 0鈥?); still decode preserves alpha: straight RGBA32 when alpha is present, RGB24 otherwise (never composited to white); write is static lossless VP8L from GRAY8/RGB24/RGBA32. Animated containers: the still verb returns `UNSUPPORTED` (no silent frame drop); `frame_count` = ANMF frame count and `decode_frame(i)` returns the composited canvas in display order (`RGBA32` when any composited pixel is non-opaque, else `RGB24`); the provider exposes one Fixed page per frame with `metadata.page_count == fixed.page_count`; canvas, per-frame duration/rectangle/blend/dispose, loop and background are available through the internal `qwimage_webp_animation_*` sequence hooks (IR duration fields are not yet exposed through the Core IR). No VP8 inter frames, 10/12-bit, lossy encode, animation encode or metadata payloads. |
 | `jp2` | `.jp2`, `.j2k`, `.j2c`, `.jpf`, `.jpx` | magic | no | JP2 container/raw codestream; tiles/precincts/MQ/5-3 and 9-7; 8-bit Gray/RGB24 output (16鈫?); first resolution only; partial ICC/palette; alpha returns RGBA32 without distinguishing premultiplied cdef; no encode. |
 | `psd` | `.psd` | magic | no | 8/16-bit RGB, Photoshop-inverted CMYK, Lab, gray; ZIP and other compressions; composite plus N layers exposed through frame indices (index 0 composite, 1..N layers); no write. |
-| `tga` | `.tga` | magic for common no-ID/no-colormap headers (types 2/3/9/10) | yes | Uncompressed/RLE; colormapped/truecolor/grayscale; 15/16/24/32-bit; top-left origin; write is uncompressed 24-bit truecolor. A bare header no longer collides with the CUR signature; TGA files with an ID field or colormap rely on extension/hint. |
-| `qoi` | `.qoi` | magic | yes | `qoif` signature; 3/4 channels; QOI_OP_* operations; write uses RGB literals plus end marker. |
-| `ppm` | `.ppm` | extension/hint (P1鈥揚6 magic maps to `pnm`) | yes | P1鈥揚6 family; write emits P6 RGB; `pnm` is the shared read codec. |
+| `tga` | `.tga` | magic for common no-ID/no-colormap headers (types 2/3/9/10) | yes | **Standalone `quirewise-tga` package** via `src/adapters/tga_adapter.c`; in-tree codec/writer removed. Uncompressed/RLE; colormapped/truecolor/grayscale; 15/16/24/32-bit; top-left/bottom-left/right origins; alpha composited over white; write is uncompressed 24-bit truecolor. |
+| `qoi` | `.qoi` | magic | yes | **Standalone `quirewise-qoi` package** via `src/adapters/qoi_adapter.c`; in-tree codec/writer removed. `qoif` signature; 3/4 channels; QOI_OP_* operations; default write uses RGB literals plus end marker; the historical optimized writer stays an explicit package API. |
+| `ppm` | `.ppm` | extension/hint (P1鈥揚6 magic maps to `pnm`) | yes | **Standalone `quirewise-pnm` package**; P1鈥揚6 family; write emits P6 RGB; `pnm` is a write alias and shared read path. |
 | `hdr` | `.hdr` | magic | yes | Radiance RGBE RLE and flat; +0.5 mantissa rule; 2.2 display gamma; write converts sRGB to linear Radiance. |
 | `sgi` | `.sgi` | extension/hint | yes | 8/16-bit (16鈫?); write is uncompressed 8-bit RGB, planar, bottom-up. |
 | `pcx` | `.pcx` | extension/hint | yes | 1-bit, 4/8-bit indexed, 24-bit; RLE; write is RLE 8-bit RGB. |
@@ -91,8 +91,8 @@ The multi-page/frame/layer index each format exposes through
 | `wbmp` | `.wbmp` | extension/hint | no | 1-bit; no magic; no write. |
 | `xbm` | `.xbm` | magic | no | 1-bit; no write. |
 | `xpm` | `.xpm` | magic | no | X11 colour names; no write. |
-| `pam` | `.pam` | magic | yes | P7; RGBA/CMYK tuples 鈫?RGB24; write is PAM. |
-| `pnm` | `.pnm`, `.pbm`, `.pgm` | magic | (via `ppm`) | P1鈥揚6; write only through the `ppm` target (P6). |
+| `pam` | `.pam` | magic | yes | **Standalone `quirewise-pnm` package**; P7; RGBA/CMYK tuples composited/converted to RGB24; write is PAM. |
+| `pnm` | `.pnm`, `.pbm`, `.pgm` | magic | (via `ppm`) | **Standalone `quirewise-pnm` package**; P1鈥揚6; write only through the `ppm` target (P6). |
 | `cur` | `.cur` | magic | no | Same directory logic as ICO; largest entry; embedded PNG entries supported; multi-entry pages not exposed; no write. |
 | `mng` | `.mng` | magic | no | Only a single embedded complete PNG (MHDR+IHDR+IDAT+IEND[MEND]); animation chunks rejected; no write. |
 | `psb` | `.psb` | extension/hint | no | Same capabilities as PSD for large files; 8/16-bit; composite plus layers; no write. |

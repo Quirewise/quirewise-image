@@ -7,17 +7,9 @@
 #include <stdint.h>
 
 /* QwImagePixels-based encoders (the legacy public writers). */
-int qwimage_tga_encode(const QwImagePixels *image, uint8_t **out_data,
-                       size_t *out_size);
-int qwimage_pam_encode(const QwImagePixels *image, uint8_t **out_data,
-                       size_t *out_size);
 int qwimage_mtv_encode(const QwImagePixels *image, uint8_t **out_data,
                        size_t *out_size);
 int qwimage_avs_encode(const QwImagePixels *image, uint8_t **out_data,
-                       size_t *out_size);
-int qwimage_qoi_encode(const QwImagePixels *image, uint8_t **out_data,
-                       size_t *out_size);
-int qwimage_ppm_encode(const QwImagePixels *image, uint8_t **out_data,
                        size_t *out_size);
 int qwimage_miff_encode(const QwImagePixels *image, uint8_t **out_data,
                         size_t *out_size);

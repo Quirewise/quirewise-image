@@ -64,6 +64,15 @@ set(QW_IMAGE_ADAPTER_SOURCES "")
 if(QW_IMAGE_PACKAGE_BMP)
     list(APPEND QW_IMAGE_ADAPTER_SOURCES src/adapters/bmp_adapter.c)
 endif()
+if(QW_IMAGE_PACKAGE_PNM)
+    list(APPEND QW_IMAGE_ADAPTER_SOURCES src/adapters/pnm_adapter.c)
+endif()
+if(QW_IMAGE_PACKAGE_QOI)
+    list(APPEND QW_IMAGE_ADAPTER_SOURCES src/adapters/qoi_adapter.c)
+endif()
+if(QW_IMAGE_PACKAGE_TGA)
+    list(APPEND QW_IMAGE_ADAPTER_SOURCES src/adapters/tga_adapter.c)
+endif()
 if(QW_IMAGE_HAVE_PNG OR QW_IMAGE_HAVE_APNG OR QW_IMAGE_HAVE_MNG
    OR QW_IMAGE_HAVE_ICO OR QW_IMAGE_HAVE_CUR OR QW_IMAGE_CODEC_ICNS)
     list(APPEND QW_IMAGE_ADAPTER_SOURCES src/adapters/png_adapter.c)
@@ -132,15 +141,6 @@ endif()
 if(QW_IMAGE_HAVE_PSD OR QW_IMAGE_HAVE_PSB)
     list(APPEND QW_IMAGE_FORMAT_SOURCES src/formats/psd/psb_codec.c)
 endif()
-if(QW_IMAGE_HAVE_PNM OR QW_IMAGE_HAVE_PPM OR QW_IMAGE_HAVE_PAM)
-    list(APPEND QW_IMAGE_FORMAT_SOURCES src/formats/pnm/pnm_codec.c)
-endif()
-if(QW_IMAGE_HAVE_QOI)
-    list(APPEND QW_IMAGE_FORMAT_SOURCES src/formats/qoi/qoi_codec.c)
-endif()
-if(QW_IMAGE_HAVE_TGA)
-    list(APPEND QW_IMAGE_FORMAT_SOURCES src/formats/tga/tga_codec.c)
-endif()
 
 # individual in-tree codec files
 set(QW_IMAGE_MISC_FORMAT_FILES
@@ -176,9 +176,7 @@ if(QW_IMAGE_HAVE_AVS OR QW_IMAGE_HAVE_MTV)
     list(APPEND QW_IMAGE_FORMAT_SOURCES
         src/formats/misc/avs_mtv_codec.c)
 endif()
-if(QW_IMAGE_HAVE_AVS OR QW_IMAGE_HAVE_MTV OR QW_IMAGE_HAVE_MIFF
-   OR QW_IMAGE_HAVE_PAM OR QW_IMAGE_HAVE_PPM OR QW_IMAGE_HAVE_QOI
-   OR QW_IMAGE_HAVE_TGA)
+if(QW_IMAGE_HAVE_AVS OR QW_IMAGE_HAVE_MTV OR QW_IMAGE_HAVE_MIFF)
     list(APPEND QW_IMAGE_FORMAT_SOURCES
         src/formats/misc/simple_encode.c)
 endif()

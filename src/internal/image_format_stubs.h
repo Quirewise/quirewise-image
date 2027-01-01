@@ -77,7 +77,6 @@ static inline int qwimage__stub_zero(void) { return 0; }
 #if !QWIMAGE_ENABLE_FORMAT_TGA
 #define qwimage_tga_probe(...) qwimage__stub_probe()
 #define qwimage_tga_decode_page(...) qwimage__stub_op()
-#define qwimage_tga_encode_page(...) qwimage__stub_op()
 #endif
 #if !QWIMAGE_ENABLE_FORMAT_GIF
 #define qwimage_gif_probe(...) qwimage__stub_probe()
@@ -103,7 +102,6 @@ static inline int qwimage__stub_zero(void) { return 0; }
 #if !QWIMAGE_ENABLE_FORMAT_QOI
 #define qwimage_qoi_probe(...) qwimage__stub_probe()
 #define qwimage_qoi_decode_page(...) qwimage__stub_op()
-#define qwimage_qoi_encode_page(...) qwimage__stub_op()
 #endif
 #if !QWIMAGE_ENABLE_FORMAT_WBMP
 #define qwimage_wbmp_probe(...) qwimage__stub_probe()
@@ -114,7 +112,6 @@ static inline int qwimage__stub_zero(void) { return 0; }
 #define qwimage_pnm_probe(...) qwimage__stub_probe()
 #define qwimage_pam_probe(...) qwimage__stub_probe()
 #define qwimage_pnm_decode_page(...) qwimage__stub_op()
-#define qwimage_pnm_encode_page(...) qwimage__stub_op()
 #endif
 #if !QWIMAGE_ENABLE_FORMAT_XBM
 #define qwimage_xbm_probe(...) qwimage__stub_probe()

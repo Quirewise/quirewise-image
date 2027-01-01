@@ -49,6 +49,30 @@ int qwimage_dib_probe(const void *data, size_t size);
 int qwimage_dib_decode_page(const void *data, size_t size,
                             QwPageImage *out_page);
 
+/* --- PNM/PPM/PAM: standalone quirewise-pnm package ----------------------- */
+int qwimage_pnm_probe(const void *data, size_t size);
+int qwimage_pam_probe(const void *data, size_t size);
+int qwimage_pnm_decode_page(const void *data, size_t size,
+                            QwPageImage *out_page);
+int qwimage_ppm_encode(const QwImagePixels *image, uint8_t **out_data,
+                       size_t *out_size);
+int qwimage_pam_encode(const QwImagePixels *image, uint8_t **out_data,
+                       size_t *out_size);
+
+/* --- QOI: standalone quirewise-qoi package ------------------------------- */
+int qwimage_qoi_probe(const void *data, size_t size);
+int qwimage_qoi_decode_page(const void *data, size_t size,
+                            QwPageImage *out_page);
+int qwimage_qoi_encode(const QwImagePixels *image, uint8_t **out_data,
+                       size_t *out_size);
+
+/* --- TGA: standalone quirewise-tga package ------------------------------- */
+int qwimage_tga_probe(const void *data, size_t size);
+int qwimage_tga_decode_page(const void *data, size_t size,
+                            QwPageImage *out_page);
+int qwimage_tga_encode(const QwImagePixels *image, uint8_t **out_data,
+                       size_t *out_size);
+
 /* --- JPEG: standalone quirewise-jpeg package ----------------------------- */
 /* Boolean signature probe with dimension validation; 1 when decodable. */
 int qwimage_jpeg_probe(const void *data, size_t size);
