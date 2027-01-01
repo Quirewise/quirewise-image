@@ -330,8 +330,6 @@ int qwimage_icon_decode_page(const void *data, size_t size, int kind,
                         size_t page_index, QwPageImage *out_page);
 int qwimage_icon_decode_best(const void *data, size_t size, int kind,
                         QwPageImage *out_page);
-int qwimage_icon_encode_page(const QwPageImage *page, int kind,
-                        uint8_t **out_data, size_t *out_size);
 
 /* M6-3 enabler: cooperative cancellation + composition accounting for the
  * current public decode call.  The context is thread-local and installed by

@@ -84,7 +84,7 @@ The multi-page/frame/layer index each format exposes through
 | `sgi` | `.sgi` | extension/hint | yes | 8/16-bit (16鈫?); write is uncompressed 8-bit RGB, planar, bottom-up. |
 | `pcx` | `.pcx` | extension/hint | yes | 1-bit, 4/8-bit indexed, 24-bit; RLE; write is RLE 8-bit RGB. |
 | `dcm` | `.dcm`, `.dicom` | magic | no | Native pixel data plus encapsulated JPEG, JPEG 2000 and RLE transfer syntaxes; multi-frame exposed through frame indices (native and offset table); no write. |
-| `ico` | `.ico` | magic | no | Picks the largest entry only; embedded PNG entries; multi-entry pages not exposed; no write. |
+| `ico` | `.ico` | magic | no | **Standalone `quirewise-ico` package** via `src/adapters/ico_adapter.c`; in-tree codec removed. Picks the largest entry only; embedded PNG/DIB entries; raw entry metadata readable; no write. |
 | `dds` | `.dds` | magic | yes | Uncompressed RGB, DXT1/3/5, BC4/BC5; write is uncompressed RGB. |
 | `pfm` | `.pfm` | magic | no | `PF`/`Pf`, 32-bit float RGB/gray 鈫?RGB24; no write. |
 | `ras` | `.ras`, `.sun` | magic | yes | 1-bit, 4/8-bit indexed, 24-bit; write is Sun RAS. |
@@ -93,7 +93,7 @@ The multi-page/frame/layer index each format exposes through
 | `xpm` | `.xpm` | magic | no | X11 colour names; no write. |
 | `pam` | `.pam` | magic | yes | **Standalone `quirewise-pnm` package**; P7; RGBA/CMYK tuples composited/converted to RGB24; write is PAM. |
 | `pnm` | `.pnm`, `.pbm`, `.pgm` | magic | (via `ppm`) | **Standalone `quirewise-pnm` package**; P1鈥揚6; write only through the `ppm` target (P6). |
-| `cur` | `.cur` | magic | no | Same directory logic as ICO; largest entry; embedded PNG entries supported; multi-entry pages not exposed; no write. |
+| `cur` | `.cur` | magic | no | **Standalone `quirewise-ico` package** via `src/adapters/ico_adapter.c`; same directory logic as ICO; largest entry; embedded PNG/DIB entries; CUR hotspot bytes exposed read-only by the package and ignored by decoding; no write. |
 | `mng` | `.mng` | magic | no | Only a single embedded complete PNG (MHDR+IHDR+IDAT+IEND[MEND]); animation chunks rejected; no write. |
 | `psb` | `.psb` | extension/hint | no | Same capabilities as PSD for large files; 8/16-bit; composite plus layers; no write. |
 | `miff` | `.miff` | magic | yes | 8/16-bit; RLE/ZIP/bzip2/LZMA/float; PseudoClass/alpha; write is 8-bit MIFF. |

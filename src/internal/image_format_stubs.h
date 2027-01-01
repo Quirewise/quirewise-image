@@ -302,7 +302,6 @@ static inline int qwimage__stub_zero(void) { return 0; }
 #define qwimage_icon_page_count(...) qwimage__stub_count()
 #define qwimage_icon_decode_page(...) qwimage__stub_op()
 #define qwimage_icon_decode_best(...) qwimage__stub_op()
-#define qwimage_icon_encode_page(...) qwimage__stub_op()
 #endif
 #if !QWIMAGE_ENABLE_FORMAT_ICO
 #define qwimage_ico_probe(...) qwimage__stub_probe()

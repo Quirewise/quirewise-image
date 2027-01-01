@@ -168,6 +168,7 @@ list(APPEND QW_IMAGE_FORMAT_DEFINITIONS
 # src/internal/image_build_features.h.
 set(QW_IMAGE_PACKAGE_PNG 0)
 set(QW_IMAGE_PACKAGE_BMP 0)
+set(QW_IMAGE_PACKAGE_ICO 0)
 set(QW_IMAGE_PACKAGE_PNM 0)
 set(QW_IMAGE_PACKAGE_QOI 0)
 set(QW_IMAGE_PACKAGE_TGA 0)
@@ -183,9 +184,11 @@ set(QW_IMAGE_USE_BZIP2 0)
 set(QW_IMAGE_USE_CCITT 0)
 
 foreach(_qw_fmt IN LISTS QW_IMAGE_ENABLED_FORMATS)
-    if(_qw_fmt STREQUAL "bmp" OR _qw_fmt STREQUAL "dib"
-       OR _qw_fmt STREQUAL "ico" OR _qw_fmt STREQUAL "cur")
+    if(_qw_fmt STREQUAL "bmp" OR _qw_fmt STREQUAL "dib")
         set(QW_IMAGE_PACKAGE_BMP 1)
+    endif()
+    if(_qw_fmt STREQUAL "ico" OR _qw_fmt STREQUAL "cur")
+        set(QW_IMAGE_PACKAGE_ICO 1)
     endif()
     if(_qw_fmt STREQUAL "pnm" OR _qw_fmt STREQUAL "ppm"
        OR _qw_fmt STREQUAL "pam")
@@ -236,7 +239,6 @@ if(QW_IMAGE_CODEC_XCF)
 endif()
 if(QW_IMAGE_CODEC_ICNS)
     set(QW_IMAGE_PACKAGE_PNG 1)
-    set(QW_IMAGE_PACKAGE_BMP 1)
 endif()
 
 # One-file per source group enablement (consumed by cmake/sources.cmake).
