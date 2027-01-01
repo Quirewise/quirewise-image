@@ -132,7 +132,7 @@ static QwStatus info_bmp_reader(QwImagePixelsReader *reader,
     uint8_t buf[64];
     size_t want = reader->size < sizeof(buf) ? (size_t)reader->size
                                              : sizeof(buf);
-    InfoBmpHeader h;
+    QwBmpInfo h;
     int eof = 0;
     QwStatus st;
 
@@ -147,7 +147,7 @@ static QwStatus info_bmp_reader(QwImagePixelsReader *reader,
         info->detect = QWIMAGE_DETECT_CORRUPT;
         return QW_STATUS_OK;
     }
-    if (!info_bmp_header(buf, want, reader->size, &h)) {
+    if (qwbmp_info(buf, want, reader->size, &h) != QW_STATUS_OK) {
         info->detect = QWIMAGE_DETECT_CORRUPT;
         return QW_STATUS_OK;
     }

@@ -29,6 +29,9 @@
 #if QWIMAGE_ENABLE_FORMAT_WEBP
 #include "quirewise/webp/webp.h"
 #endif
+#if QWIMAGE_ENABLE_FORMAT_BMP
+#include "quirewise/bmp/stream.h"
+#endif
 
 #include <stdlib.h>
 #include <string.h>
@@ -606,111 +609,7 @@ static void info_tiff(const uint8_t *d, size_t n, QwImagePixelsInfo *info)
 /* ---------------------------------------------------------------- BMP ----- */
 
 #if QWIMAGE_ENABLE_FORMAT_BMP
-typedef struct InfoBmpHeader {
-    uint32_t width;
-    uint32_t height;
-    uint32_t bit_count;
-    uint32_t compression;
-    int top_down;
-    int supported;
-} InfoBmpHeader;
-
-/* Parses a BMP/DIB header from a bounded prefix.  The header is at most 54
- * bytes (OS/2 2.x: 26); large files are not read whole.  Pixel payload
- * validity is checked against the declared total size for uncompressed
- * layouts; compressed payloads are validated by decoding. */
-static int info_bmp_header(const uint8_t *d, size_t n, uint64_t total_size,
-                           InfoBmpHeader *h)
-{
-    uint32_t dib_size, compression = 0u, pixel_offset;
-    uint16_t planes;
-    uint64_t row_bits, row_stride, pixel_bytes;
-    int top_down = 0;
-
-    memset(h, 0, sizeof(*h));
-    if (d == NULL || n < 26u || d[0] != 'B' || d[1] != 'M') {
-        return 0;
-    }
-    pixel_offset = info_le32(d + 10u);
-    dib_size = info_le32(d + 14u);
-    if (dib_size == 12u) {
-        h->width = info_le16(d + 18u);
-        h->height = info_le16(d + 20u);
-        planes = (uint16_t)info_le16(d + 22u);
-        h->bit_count = info_le16(d + 24u);
-        if (h->bit_count != 1u && h->bit_count != 4u &&
-            h->bit_count != 8u && h->bit_count != 24u) {
-            h->supported = 0;
-        }
-    } else {
-        int32_t ws, hs;
-        if (n < 54u) {
-            return 0;
-        }
-        if (dib_size != 40u && dib_size != 52u && dib_size != 56u &&
-            dib_size != 108u && dib_size != 124u) {
-            return 0;
-        }
-        ws = (int32_t)info_le32(d + 18u);
-        hs = (int32_t)info_le32(d + 22u);
-        planes = (uint16_t)info_le16(d + 26u);
-        h->bit_count = info_le16(d + 28u);
-        compression = info_le32(d + 30u);
-        if (ws <= 0 || hs == 0 || hs == INT32_MIN) {
-            return 0;
-        }
-        h->width = (uint32_t)ws;
-        top_down = hs < 0;
-        h->height = (uint32_t)(hs < 0 ? -(int64_t)hs : (int64_t)hs);
-    }
-    if (planes != 1u || h->width == 0u || h->height == 0u) {
-        return 0;
-    }
-    if (pixel_offset < 14u + dib_size || (uint64_t)pixel_offset >= total_size) {
-        return 0;
-    }
-    row_bits = (uint64_t)h->width * h->bit_count;
-    if (row_bits == 0u || row_bits > (uint64_t)SIZE_MAX - 31u) {
-        return 0;
-    }
-    row_stride = ((row_bits + 31u) / 32u) * 4u;
-    if (row_stride == 0u ||
-        (uint64_t)h->height > UINT64_MAX / row_stride) {
-        return 0;
-    }
-    pixel_bytes = row_stride * (uint64_t)h->height;
-    h->compression = compression;
-    h->top_down = top_down;
-    h->supported = 1;
-    if (compression == 0u) {
-        if (pixel_bytes > total_size - (uint64_t)pixel_offset) {
-            return 0;
-        }
-    } else if (compression == 1u) {
-        if (h->bit_count != 8u || top_down) {
-            h->supported = 0;
-        }
-    } else if (compression == 2u) {
-        if (h->bit_count != 4u || top_down) {
-            h->supported = 0;
-        }
-    } else if (compression == 3u || compression == 6u) {
-        if ((h->bit_count != 16u && h->bit_count != 32u)) {
-            h->supported = 0;
-        }
-        if (compression == 6u && dib_size < 56u) {
-            h->supported = 0;
-        }
-    } else {
-        h->supported = 0;
-    }
-    if (top_down && compression != 0u && compression != 3u) {
-        h->supported = 0;
-    }
-    return 1;
-}
-
-static void info_fill_bmp(const InfoBmpHeader *h, QwImagePixelsInfo *info)
+static void info_fill_bmp(const QwBmpInfo *h, QwImagePixelsInfo *info)
 {
     strcpy(info->format, "bmp");
     info->width = h->width;
@@ -739,9 +638,9 @@ static void info_fill_bmp(const InfoBmpHeader *h, QwImagePixelsInfo *info)
 
 static void info_bmp(const uint8_t *d, size_t n, QwImagePixelsInfo *info)
 {
-    InfoBmpHeader h;
+    QwBmpInfo h;
     strcpy(info->format, "bmp");
-    if (!info_bmp_header(d, n, n, &h)) {
+    if (qwbmp_info(d, n, (uint64_t)n, &h) != QW_STATUS_OK) {
         info->detect = QWIMAGE_DETECT_CORRUPT;
         return;
     }

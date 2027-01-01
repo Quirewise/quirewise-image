@@ -155,7 +155,10 @@ request is read from each needed row; 32-bit `BI_RGB` ignores the unused
 alpha byte and returns A=255 (matching the existing full decoder).  `BI_RLE8`,
 `BI_RLE4`, `BI_BITFIELDS`/`ALPHABITFIELDS`, palettes and 1/4/8/16-bit BMPs are
 explicit `FORMAT_NOT_NATIVE` fallbacks and are left to the caller's full
-decode path.
+decode path.  The BMP header/streamability decision, row offset/stride and
+BGR(A)->RGBA row conversion come from the public `quirewise-bmp`
+`quirewise/bmp/stream.h` helpers; Image keeps the positional reader, cache,
+window/scale mapping, budgets, cancellation and fallback policy.
 
 **JPEG.**  Baseline interleaved and grayscale sources stream through the
 quirewise-jpeg package's positional region API.  Progressive, multi-scan,

@@ -1,9 +1,10 @@
 /* Positional streaming decode sessions and cost plans for Image.
  *
- * This file owns the Image-level session/plan contract and the formats whose
- * streaming paths live inside Image (BMP; PNG is delegated to the PNG
- * package's checkpointed session).  Other formats report an explicit fallback
- * through the plan; they never silently full-decode from this path.
+ * This file owns the Image-level session/plan contract. BMP header/row
+ * interpretation and row conversion come from the standalone quirewise-bmp
+ * stream helpers; PNG, TIFF and JPEG use their package streaming sessions.
+ * Other formats report an explicit fallback through the plan; they never
+ * silently full-decode from this path.
  *
  * Costs (also documented in pixels.h):
  *   working_bytes      per-call transient peak; cold and warm are identical
@@ -31,6 +32,9 @@
 #if QWIMAGE_ENABLE_FORMAT_JPG
 #include "quirewise/jpeg/jpeg.h"
 #endif
+#if QWIMAGE_ENABLE_FORMAT_BMP
+#include "quirewise/bmp/stream.h"
+#endif
 #include "image_format_stubs.h"
 
 #include <limits.h>
@@ -51,16 +55,6 @@ enum ImgStreamFormat {
     IMGS_FORMAT_TIFF = 4
 };
 
-typedef struct ImgBmpHeader {
-    uint32_t width, height;
-    uint32_t pixel_offset;
-    uint64_t row_stride;
-    uint32_t bit_count;
-    uint32_t compression;
-    int top_down;
-    int streamable;      /* uncompressed 24/32-bit BI_RGB */
-} ImgBmpHeader;
-
 struct QwImagePixelsStreamSession {
     QwImagePixelsReader reader;   /* copy; read_at/context/size must stay valid */
     QwImagePixelsInfo info;
@@ -71,7 +65,7 @@ struct QwImagePixelsStreamSession {
     uint32_t png_fallback;        /* fallback when png == NULL */
 #endif
 #if QWIMAGE_ENABLE_FORMAT_BMP
-    ImgBmpHeader bmp;
+    QwBmpStreamInfo bmp;
     int have_bmp;
 #endif
 #if QWIMAGE_ENABLE_FORMAT_TIFF
@@ -357,84 +351,8 @@ static uint32_t imgs_window_index(uint32_t index, uint32_t window,
 /* --------------------------------------------------------- BMP header ---- */
 
 #if QWIMAGE_ENABLE_FORMAT_BMP
-static int imgs_bmp_parse_header(const uint8_t *buf, size_t len,
-                                 uint64_t file_size, ImgBmpHeader *h)
-{
-    uint32_t dib_size;
-    uint32_t colors_used = 0u;
-    uint16_t planes;
-    uint64_t row_bits, stride, pixel_bytes;
-
-    memset(h, 0, sizeof(*h));
-    if (buf == NULL || len < 26u || buf[0] != 'B' || buf[1] != 'M') {
-        return 0;
-    }
-    h->pixel_offset = (uint32_t)buf[10] | ((uint32_t)buf[11] << 8) |
-                      ((uint32_t)buf[12] << 16) | ((uint32_t)buf[13] << 24);
-    dib_size = (uint32_t)buf[14] | ((uint32_t)buf[15] << 8) |
-               ((uint32_t)buf[16] << 16) | ((uint32_t)buf[17] << 24);
-    if (dib_size == 12u) {
-        uint32_t w = (uint32_t)buf[18] | ((uint32_t)buf[19] << 8);
-        uint32_t oh = (uint32_t)buf[20] | ((uint32_t)buf[21] << 8);
-        planes = (uint16_t)(buf[22] | (buf[23] << 8));
-        h->bit_count = (uint32_t)buf[24] | ((uint32_t)buf[25] << 8);
-        h->width = w;
-        h->height = oh;
-        h->compression = 0u;
-        h->top_down = 0;
-        if (h->width == 0u || h->height == 0u || planes != 1u) {
-            return 0;
-        }
-    } else {
-        int32_t ws, hs;
-        if (len < 54u) {
-            return 0;
-        }
-        ws = (int32_t)((uint32_t)buf[18] | ((uint32_t)buf[19] << 8) |
-                       ((uint32_t)buf[20] << 16) | ((uint32_t)buf[21] << 24));
-        hs = (int32_t)((uint32_t)buf[22] | ((uint32_t)buf[23] << 8) |
-                       ((uint32_t)buf[24] << 16) | ((uint32_t)buf[25] << 24));
-        planes = (uint16_t)(buf[26] | (buf[27] << 8));
-        h->bit_count = (uint32_t)buf[28] | ((uint32_t)buf[29] << 8);
-        h->compression = (uint32_t)buf[30] | ((uint32_t)buf[31] << 8) |
-                         ((uint32_t)buf[32] << 16) | ((uint32_t)buf[33] << 24);
-        colors_used = (uint32_t)buf[46] | ((uint32_t)buf[47] << 8) |
-                      ((uint32_t)buf[48] << 16) | ((uint32_t)buf[49] << 24);
-        (void)colors_used;
-        if (ws <= 0 || hs == 0 || hs == INT32_MIN || planes != 1u) {
-            return 0;
-        }
-        h->width = (uint32_t)ws;
-        h->top_down = hs < 0;
-        h->height = (uint32_t)(hs < 0 ? -(int64_t)hs : (int64_t)hs);
-        if (dib_size != 40u && dib_size != 52u && dib_size != 56u &&
-            dib_size != 108u && dib_size != 124u) {
-            return 0;
-        }
-    }
-    if (h->pixel_offset < 14u + dib_size || h->pixel_offset >= file_size) {
-        return 0;
-    }
-    row_bits = (uint64_t)h->width * h->bit_count;
-    if (row_bits == 0u || row_bits > (uint64_t)SIZE_MAX - 31u) {
-        return 0;
-    }
-    stride = ((row_bits + 31u) / 32u) * 4u;
-    if (stride == 0u || (uint64_t)h->height > UINT64_MAX / stride) {
-        return 0;
-    }
-    pixel_bytes = stride * (uint64_t)h->height;
-    if (pixel_bytes > file_size - h->pixel_offset) {
-        return 0;
-    }
-    h->row_stride = stride;
-    h->streamable = h->compression == 0u &&
-                    (h->bit_count == 24u || h->bit_count == 32u);
-    return 1;
-}
-
 static QwStatus imgs_bmp_load_header(QwImagePixelsReader *reader,
-                                     ImgBmpHeader *h, int probe)
+                                     QwBmpStreamInfo *h, int probe)
 {
     uint8_t buf[IMGS_BMP_PROBE_BYTES];
     size_t want = reader->size < IMGS_BMP_PROBE_BYTES
@@ -449,15 +367,12 @@ static QwStatus imgs_bmp_load_header(QwImagePixelsReader *reader,
     if (st != QW_STATUS_OK) {
         return st;
     }
-    if (!imgs_bmp_parse_header(buf, want, reader->size, h)) {
-        return QW_STATUS_ERR_FORMAT;
-    }
-    return QW_STATUS_OK;
+    return qwbmp_stream_info(buf, want, reader->size, h);
 }
 
 /* Determine the source-x byte range a BMP request needs.  Returns 0 when no
  * output pixel maps into the source (all transparent). */
-static int imgs_bmp_range(const ImgBmpHeader *h,
+static int imgs_bmp_range(const QwBmpStreamInfo *h,
                           const QwImagePixelsStreamRequest *request,
                           uint32_t out_w, uint32_t out_h,
                           uint32_t *out_min_x, uint32_t *out_max_x,
@@ -500,13 +415,13 @@ static int imgs_bmp_range(const ImgBmpHeader *h,
     return 1;
 }
 
-static QwStatus imgs_bmp_plan(const ImgBmpHeader *h,
+static QwStatus imgs_bmp_plan(const QwBmpStreamInfo *h,
                               const QwImagePixelsStreamRequest *request,
                               QwImagePixelsStreamPlan *plan)
 {
     uint32_t out_w, out_h, min_x, max_x, rows;
     uint64_t out_bytes, row_range, working;
-    uint32_t bpp = h->bit_count / 8u;
+    uint32_t bpp = h->bytes_per_pixel;
 
     plan->x = request->x;
     plan->y = request->y;
@@ -560,10 +475,10 @@ static QwStatus imgs_bmp_plan(const ImgBmpHeader *h,
         return QW_STATUS_OK;
     }
     row_range = (uint64_t)(max_x - min_x + 1u) * bpp;
-    if (row_range > UINT64_MAX - IMGS_BMP_OVERHEAD) {
+    if (row_range > UINT64_MAX - IMGS_BMP_OVERHEAD - 4u * (uint64_t)(max_x - min_x + 1u)) {
         return QW_STATUS_ERR_RESOURCE_LIMIT;
     }
-    working = row_range + IMGS_BMP_OVERHEAD;
+    working = row_range + 4u * (uint64_t)(max_x - min_x + 1u) + IMGS_BMP_OVERHEAD;
     plan->supported = 1u;
     plan->path = QWIMAGE_REGION_PATH_NATIVE_REGION;
     plan->output_bytes = out_bytes;

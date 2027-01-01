@@ -95,15 +95,15 @@ static QwStatus imgs_bmp_decode(QwImagePixelsStreamSession *session,
                                 QwImagePixelsStreamInfo *out_info,
                                 QwImagePixelsStats *out_stats)
 {
-    const ImgBmpHeader *h = &session->bmp;
+    const QwBmpStreamInfo *h = &session->bmp;
     uint64_t base_req = session->reader.bytes_requested;
     uint64_t base_read = session->reader.bytes_read;
     uint32_t out_w = plan->out_width, out_h = plan->out_height;
     uint32_t min_x, max_x, rows;
-    uint32_t bpp = h->bit_count / 8u;
+    uint32_t bpp = h->bytes_per_pixel;
     size_t out_bytes = (size_t)plan->output_bytes;
     size_t row_cap;
-    uint8_t *out = NULL, *row = NULL;
+    uint8_t *out = NULL, *row = NULL, *rgba = NULL;
     uint32_t oy;
     uint32_t last_sy = UINT32_MAX;
     uint32_t last_min_x = 0u;
@@ -155,14 +155,15 @@ static QwStatus imgs_bmp_decode(QwImagePixelsStreamSession *session,
     }
     out = (uint8_t *)calloc(out_bytes != 0u ? out_bytes : 1u, 1u);
     row = (uint8_t *)malloc(row_cap != 0u ? row_cap : 1u);
-    if (out == NULL || row == NULL) {
+    rgba = (uint8_t *)malloc((size_t)(max_x - min_x + 1u) * 4u);
+    if (out == NULL || row == NULL || rgba == NULL) {
         free(out);
         free(row);
+        free(rgba);
         return QW_STATUS_ERR_OUT_OF_MEMORY;
     }
     for (oy = 0u; oy < out_h; ++oy) {
         uint32_t sy;
-        uint32_t line;
         uint64_t file_off;
         uint32_t ox;
         if (request->cancel != NULL &&
@@ -181,11 +182,17 @@ static QwStatus imgs_bmp_decode(QwImagePixelsStreamSession *session,
             sy = imgs_window_index(oy, request->height, out_h, request->y);
         }
         if (sy != last_sy || min_x != last_min_x) {
-            line = h->top_down ? sy : h->height - 1u - sy;
-            file_off = (uint64_t)h->pixel_offset +
-                       (uint64_t)line * h->row_stride +
-                       (uint64_t)min_x * bpp;
+            st = qwbmp_stream_row_offset(h, sy, min_x, &file_off);
+            if (st != QW_STATUS_OK) {
+                break;
+            }
             st = imgs_read_exact(&session->reader, file_off, row, row_cap);
+            if (st != QW_STATUS_OK) {
+                break;
+            }
+            st = qwbmp_stream_row_rgba(h, row, row_cap, min_x,
+                                       max_x - min_x + 1u, rgba,
+                                       (size_t)(max_x - min_x + 1u) * 4u);
             if (st != QW_STATUS_OK) {
                 break;
             }
@@ -210,20 +217,22 @@ static QwStatus imgs_bmp_decode(QwImagePixelsStreamSession *session,
             } else {
                 sx = imgs_window_index(ox, request->width, out_w, request->x);
             }
-            src = row + (size_t)(sx - min_x) * bpp;
+            src = rgba + (size_t)(sx - min_x) * 4u;
             dst = out + ((size_t)oy * out_w + ox) * 4u;
-            dst[0] = src[2];
+            dst[0] = src[0];
             dst[1] = src[1];
-            dst[2] = src[0];
-            dst[3] = 255u;
+            dst[2] = src[2];
+            dst[3] = src[3];
         }
     }
     if (st != QW_STATUS_OK) {
         free(out);
         free(row);
+        free(rgba);
         return st;
     }
     free(row);
+    free(rgba);
     out_image->pixels = out;
     out_image->width = out_w;
     out_image->height = out_h;
@@ -768,7 +777,7 @@ QwStatus qwimage_pixels_stream_plan_from(
 #endif
 #if QWIMAGE_ENABLE_FORMAT_BMP
     if (format == IMGS_FORMAT_BMP) {
-        ImgBmpHeader header;
+        QwBmpStreamInfo header;
         QwStatus st;
         if (session != NULL && session->have_bmp) {
             header = session->bmp;
@@ -785,7 +794,7 @@ QwStatus qwimage_pixels_stream_plan_from(
         plan.width = request->width;
         plan.height = request->height;
         imgs_fill_fallback_cost(&plan, header.width, header.height,
-                                header.bit_count / 8u, 8u, r->size);
+                                header.bytes_per_pixel, 8u, r->size);
         if (!header.streamable) {
             return imgs_plan_other(&plan, QWIMAGE_STREAM_FALLBACK_FORMAT_NOT_NATIVE,
                                    out_plan);
