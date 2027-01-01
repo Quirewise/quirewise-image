@@ -124,8 +124,8 @@ capability statement and extension roadmap.
   signature-only recognition with a placeholder decoder and is not advertised;
   `xcf`/`pic` decoders stay reachable through `pixels.h` decode but are neither
   registered nor probed (XCF has one crafted in-memory tile test; PIC has no
-  fixture); `icns` stays present but unwired; the pure `pcd` placeholder was
-  removed.
+  fixture); `icns` moved to the standalone `quirewise-icns` package (unwired,
+  direct probes only); the pure `pcd` placeholder was removed.
 - The in-tree TIFF implementation was replaced by the standalone
   `quirewise-tiff` package (see the TIFF section below). The in-tree WebP and
   JPEG XL codecs, their white-box tests and the JXL encode placeholder were

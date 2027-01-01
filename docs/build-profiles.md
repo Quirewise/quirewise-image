@@ -15,7 +15,7 @@ per-format codec limits in [capabilities.md](capabilities.md).
 | `Basic` | png, jpg, bmp, gif | PNG and JPEG packages only; BMP/GIF are in-tree |
 | `Standard` | Basic + tiff, webp, apng, mng, jng, ico, cur, jp2, jxl, avif, heic, psd, psb, tga, qoi, ppm, pnm, pam, dds, hdr, xbm, xpm, wbmp, dib, ff | mainstream, animation and multi-page formats; no MIFF/LZMA/BZip2 dependency |
 | `Professional` | Standard + exr, pfm, dcm, fits, vicar, dpx, sgi, pcx, miff, ras, cal, cin, dcx, viff, otb, mat, wpg, palm, pdb, xv, ipl, pgx, vips (52 formats) | professional/legacy formats; 19 write targets |
-| `Full` (default) | Professional + sf3, art, pict, fl32, aai, avs, mtv, xwd, sixel, imtxt (62 formats) + experimental RAW/XCF/PIC/ICNS assets | preserves the published v0.4 capability set; 22 write targets |
+| `Full` (default) | Professional + sf3, art, pict, fl32, aai, avs, mtv, xwd, sixel, imtxt (62 formats) + experimental RAW/XCF/PIC assets | preserves the published v0.4 capability set; 22 write targets |
 | `Custom` | exact list from `QUIREWISE_IMAGE_FORMATS` (comma/semicolon separated) or the `QUIREWISE_IMAGE_FORMAT_<ID>` cache switches | per-format; package/source closure is derived |
 
 `QUIREWISE_IMAGE_FORMATS` takes precedence over individual

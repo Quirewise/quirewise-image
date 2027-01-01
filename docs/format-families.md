@@ -24,7 +24,7 @@ behaviour; `cmake/sources.cmake` lists every file explicitly.
 | `src/formats/exr/` | `exr_codec.c`, `exr_dwa.c`, `exr_piz.c` | single image (index 0) | Scanline HALF/FLOAT only; NONE/RLE/ZIPS/ZIP/PIZ/PXR24/B44/B44A/DWA/DWAB; read only. |
 | `src/adapters/` | `pnm_adapter.c`, `qoi_adapter.c`, `tga_adapter.c` | single image (index 0) | Standalone `quirewise-pnm`, `quirewise-qoi` and `quirewise-tga` packages replaced the in-tree codecs/writers. PNM covers PPM/PGM/PBM/PAM; `ppm` is the only write target for the family. |
 | `src/formats/misc/` | the remaining single-file in-tree codecs (AAI, ART, AVS/MTV, CALS, Cineon, DDS, DPX, farbfeld, FITS, FL32, HDR, IPL, JNG, MAT, MIFF, MNG, OTB, Palm, PCX, PDB, PFM, PGX, PICT, RAS, SF3, SGI, SIXEL, TXT, VICAR, VIFF, VIPS, WBMP, WPG, XBM, XPM, XV, XWD, plus `extra_encode.c`/`simple_encode.c`) | single image (index 0) | The flat codecs are self-contained; their headers are included through the private include roots, not by path. BMP/DIB, PNM/QOI/TGA and ICO/CUR now come from their standalone packages. |
-| `src/formats/image/` | `optional_codec_stubs.c` (RAW placeholder), `raw_parser.c`, `xcf_codec.c`, `pic_codec.c`, `icns_codec.c`, `encode_prototypes.h` | n/a (unregistered) | Only the unregistered assets, shared encoder prototypes and the RAW placeholder remain here. All standalone packages are wired: TIFF through the `quirewise-tiff` adapter; WebP and JPEG XL through the `quirewise-webp`/`quirewise-jxl` adapters and sequence hooks; AVIF/HEIC through the `quirewise-heif` adapter. |
+| `src/formats/image/` | `optional_codec_stubs.c` (RAW placeholder), `raw_parser.c`, `xcf_codec.c`, `pic_codec.c`, `encode_prototypes.h` | n/a (unregistered) | Only the unregistered assets, shared encoder prototypes and the RAW placeholder remain here. All standalone packages are wired: TIFF through the `quirewise-tiff` adapter; WebP and JPEG XL through the `quirewise-webp`/`quirewise-jxl` adapters and sequence hooks; AVIF/HEIC through the `quirewise-heif` adapter; ICNS moved to `quirewise-icns` and remains unwired. |
 
 Provider page ranges are inclusive (`page_first..page_last`). Bounds beyond
 the page count clamp to the last page; `page_last < page_first` clamps to
@@ -153,7 +153,7 @@ masks stay in PDF.
 | `raw` | **keep probe only** | `raw_parser.c` signatures recognise TIFF-based RAW; decode placeholder always `UNSUPPORTED`; not registered, not advertised, not counted. TIFF-based RAW matches the raw probe before TIFF and is rejected, not decoded. |
 | `xcf` | **keep experimental** | Decoder exists and is reachable only through `pixels.h` decode; not registered/probed/counted. Has one crafted in-memory zlib-tile test (`image_compression_migration_test`); no real fixture. |
 | `pic` | **keep experimental** | Same reachability as `xcf`; no fixture, not counted. `pict` remains a registered format with fixtures. |
-| `icns` | **keep unwired** | Full implementation present but not wired into the dispatch table or registry; not counted. Wiring would require fixtures and a capability decision. |
+| `icns` | **not in Image (unwired)** | Moved to the standalone `quirewise-icns` package for direct probes only; not wired into Image's dispatch/registry and not counted. |
 | `pcd` | **removed** | Pure placeholder (probe 0, decode `UNSUPPORTED`); deletion changed no reachable behaviour. |
 
 Keeping these avoids silently dropping historical code while the capability

@@ -253,6 +253,6 @@ Unregistered assets (none counted as supported):
 - `xcf`, `pic` — kept as experimental decoders reachable through `pixels.h`
   decode for backwards compatibility; not registered, not probed, not counted.
   XCF has one crafted in-memory zlib-tile test; PIC has no fixture.
-- `icns` — kept unwired (implementation present, not in dispatch/registry);
-  not counted as supported.
+- `icns` — moved to the standalone `quirewise-icns` package (direct verification
+  only); Image has no ICNS implementation, dispatch entry or registry entry.
 - `pcd` — removed (pure placeholder; probe always returned 0).

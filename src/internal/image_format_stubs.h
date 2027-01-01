@@ -321,11 +321,6 @@ static inline int qwimage__stub_zero(void) { return 0; }
 #define qwimage_pic_probe(...) qwimage__stub_probe()
 #define qwimage_pic_decode_page(...) qwimage__stub_op()
 #endif
-#if !QWIMAGE_CODEC_ICNS
-#define qwimage_icns_probe(...) qwimage__stub_probe()
-#define qwimage_icns_page_count(...) qwimage__stub_count()
-#define qwimage_icns_decode_page(...) qwimage__stub_op()
-#endif
 
 /* WebP animation sequence hooks (source included only when WEBP is enabled). */
 #if !QWIMAGE_ENABLE_FORMAT_WEBP

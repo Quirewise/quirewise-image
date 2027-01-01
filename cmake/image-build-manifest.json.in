@@ -8,8 +8,7 @@
   "experimental_codecs": {
     "raw": @QW_IMAGE_CODEC_RAW@,
     "xcf": @QW_IMAGE_CODEC_XCF@,
-    "pic": @QW_IMAGE_CODEC_PIC@,
-    "icns": @QW_IMAGE_CODEC_ICNS@
+    "pic": @QW_IMAGE_CODEC_PIC@
   },
   "scan_helpers": @_qw_manifest_scan@,
   "scan_backend": "@_qw_manifest_scan_backend@",

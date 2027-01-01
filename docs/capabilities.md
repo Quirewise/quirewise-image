@@ -190,7 +190,7 @@ outside the capability statement:
 | `raw` | probe only | **Keep probe only.** Signature heuristics for TIFF-based RAW/CR3/Fujifilm/FOVb/HEAPCCDR/MRM; decoder placeholder always `UNSUPPORTED`; `qwimage_pixels_probe` returns 0 and the provider does not advertise it. TIFF-based RAW matches the raw probe before TIFF and is rejected, not decoded. |
 | `xcf` | experimental | **Keep experimental.** Decoder present and reachable through `pixels.h` decode for backwards compatibility; not registered, not probed, not counted. Has one crafted in-memory zlib-tile test (`image_compression_migration_test`); no real fixture, so real-file decoding is untested. |
 | `pic` | experimental | **Keep experimental.** Same reachability as `xcf`; no fixture, not counted. `pict` is a separate registered format with fixtures. |
-| `icns` | unwired | **Keep unwired.** Implementation present but not wired into dispatch or the registry; not counted. Wiring needs fixtures and a capability decision. |
+| `icns` | moved out | **Not in Image (unwired).** The PNG-chunk parser moved to the standalone `quirewise-icns` package for direct verification only; it is not registered or counted, and Image no longer contains an ICNS implementation. |
 | `pcd` | removed | **Removed .** Was a pure placeholder (probe always 0, decode always `UNSUPPORTED`); removed with its declaration, dispatch hooks and extension hint. |
 
 The only remaining placeholder is the RAW decoder in

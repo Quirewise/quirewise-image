@@ -77,7 +77,7 @@ if(QW_IMAGE_PACKAGE_TGA)
     list(APPEND QW_IMAGE_ADAPTER_SOURCES src/adapters/tga_adapter.c)
 endif()
 if(QW_IMAGE_HAVE_PNG OR QW_IMAGE_HAVE_APNG OR QW_IMAGE_HAVE_MNG
-   OR QW_IMAGE_HAVE_ICO OR QW_IMAGE_HAVE_CUR OR QW_IMAGE_CODEC_ICNS)
+   OR QW_IMAGE_HAVE_ICO OR QW_IMAGE_HAVE_CUR)
     list(APPEND QW_IMAGE_ADAPTER_SOURCES src/adapters/png_adapter.c)
 endif()
 if(QW_IMAGE_HAVE_JPG)
@@ -109,9 +109,6 @@ if(QW_IMAGE_CODEC_RAW)
     list(APPEND QW_IMAGE_FORMAT_SOURCES
         src/formats/image/optional_codec_stubs.c
         src/formats/image/raw_parser.c)
-endif()
-if(QW_IMAGE_CODEC_ICNS)
-    list(APPEND QW_IMAGE_FORMAT_SOURCES src/formats/image/icns_codec.c)
 endif()
 if(QW_IMAGE_CODEC_PIC)
     list(APPEND QW_IMAGE_FORMAT_SOURCES src/formats/image/pic_codec.c)

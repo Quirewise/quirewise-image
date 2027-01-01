@@ -119,13 +119,11 @@ if(_qw_profile_name STREQUAL "Full")
     set(QW_IMAGE_CODEC_RAW 1)
     set(QW_IMAGE_CODEC_XCF 1)
     set(QW_IMAGE_CODEC_PIC 1)
-    set(QW_IMAGE_CODEC_ICNS 1)
 else()
     set(QW_IMAGE_BUILD_FULL 0)
     set(QW_IMAGE_CODEC_RAW 0)
     set(QW_IMAGE_CODEC_XCF 0)
     set(QW_IMAGE_CODEC_PIC 0)
-    set(QW_IMAGE_CODEC_ICNS 0)
 endif()
 
 function(_qw_image_list_has out_list value out_var)
@@ -159,7 +157,6 @@ list(APPEND QW_IMAGE_FORMAT_DEFINITIONS
     "QWIMAGE_CODEC_RAW=${QW_IMAGE_CODEC_RAW}"
     "QWIMAGE_CODEC_XCF=${QW_IMAGE_CODEC_XCF}"
     "QWIMAGE_CODEC_PIC=${QW_IMAGE_CODEC_PIC}"
-    "QWIMAGE_CODEC_ICNS=${QW_IMAGE_CODEC_ICNS}"
     "QWIMAGE_BUILD_FULL=${QW_IMAGE_BUILD_FULL}"
     "QWIMAGE_ENABLE_SCAN=$<BOOL:${QUIREWISE_IMAGE_ENABLE_SCAN}>"
     "QWIMAGE_BUILD_PROFILE_NAME=\"${_qw_profile_name}\"")
@@ -237,10 +234,6 @@ endforeach()
 if(QW_IMAGE_CODEC_XCF)
     set(QW_IMAGE_USE_DEFLATE 1)
 endif()
-if(QW_IMAGE_CODEC_ICNS)
-    set(QW_IMAGE_PACKAGE_PNG 1)
-endif()
-
 # One-file per source group enablement (consumed by cmake/sources.cmake).
 foreach(_qw_fmt IN LISTS QW_IMAGE_ALL_FORMATS)
     string(TOUPPER "${_qw_fmt}" _qw_fmt_upper)

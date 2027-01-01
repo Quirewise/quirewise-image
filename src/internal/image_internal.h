@@ -160,10 +160,6 @@ int qwimage_pcx_encode_page(const QwPageImage *page,
                        uint8_t **out_data, size_t *out_size);
 int qwimage_pfm_probe(const void *data, size_t size);
 int qwimage_pfm_decode_page(const void *data, size_t size, QwPageImage *out_page);
-int qwimage_icns_probe(const void *data, size_t size);
-int qwimage_icns_page_count(const void *data, size_t size, size_t *out_count);
-int qwimage_icns_decode_page(const void *data, size_t size, size_t page_index,
-                        QwPageImage *out_page);
 int qwimage_dds_probe(const void *data, size_t size);
 int qwimage_dds_decode_page(const void *data, size_t size, QwPageImage *out_page);
 int qwimage_xpm_probe(const void *data, size_t size);
